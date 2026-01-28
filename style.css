@@ -22,7 +22,8 @@ body {
     color: var(--text-main);
     display: flex;
     justify-content: center;
-    align-items: center;
+    align-items: flex-start;
+    padding-top: 8vh;
     min-height: 100vh;
 }
 
@@ -30,6 +31,7 @@ body {
     width: 100%;
     max-width: 500px;
     padding: 20px;
+    margin-bottom: 40px;
 }
 
 .view {
@@ -109,6 +111,7 @@ label {
 
 input[type="number"],
 input[type="date"],
+input[type="text"],
 select {
     padding: 12px;
     border: 1px solid var(--border-color);
@@ -118,6 +121,21 @@ select {
     outline: none;
     transition: var(--transition);
     background: white;
+    text-align: center;
+    /* Center text in all numeric-friendly inputs */
+}
+
+/* Remove spin buttons for better centering */
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+}
+
+input[type=number] {
+    -moz-appearance: textfield;
+    appearance: textfield;
 }
 
 input:focus,
@@ -230,12 +248,31 @@ select:focus {
     margin: 40px 0;
 }
 
+.timer-name-display {
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: var(--text-main);
+    margin-bottom: 16px;
+    min-height: 1.5rem;
+}
+
 .timer-display {
     font-size: 5rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: var(--primary-teal);
     margin-bottom: 8px;
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+}
+
+.timer-ms {
+    font-size: 2rem;
+    color: var(--primary-teal);
+    opacity: 0.7;
+    margin-left: 4px;
+    font-weight: 600;
 }
 
 .type-label {
@@ -262,6 +299,10 @@ select:focus {
     transition: var(--transition);
 }
 
+.control-btn.full-width {
+    flex: 1 1 100%;
+}
+
 .control-btn.primary {
     background: var(--primary-teal);
     color: white;
@@ -279,6 +320,38 @@ select:focus {
     border-radius: 8px;
     color: var(--primary-teal);
     font-size: 0.9rem;
+}
+
+.timer-info {
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin: 12px 0;
+    min-height: 1.2rem;
+    padding: 8px;
+    border-radius: 6px;
+    background: #f1f5f9;
+}
+
+.timer-info.waiting {
+    color: var(--primary-teal);
+    font-weight: 600;
+    background: #e6fffa;
+    animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+    0% {
+        opacity: 0.7;
+    }
+
+    50% {
+        opacity: 1;
+    }
+
+    100% {
+        opacity: 0.7;
+    }
 }
 
 .status-indicator {
@@ -324,4 +397,185 @@ select:focus {
     .timer-display {
         font-size: 3.5rem;
     }
+}
+
+/* Modal Styling */
+.modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(4px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+    animation: fadeIn 0.2s ease-out;
+}
+
+.modal-content {
+    width: 90%;
+    max-width: 400px;
+    text-align: center;
+}
+
+.share-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.share-option-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: white;
+    cursor: pointer;
+    text-align: left;
+    transition: var(--transition);
+}
+
+.share-option-card:hover {
+    border-color: var(--primary-teal);
+    background: #f0fdfa;
+    transform: translateY(-2px);
+}
+
+.share-option-card .icon {
+    font-size: 1.5rem;
+    background: #e6fffa;
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+}
+
+.share-option-card .details {
+    display: flex;
+    flex-direction: column;
+}
+
+.share-option-card strong {
+    font-size: 0.95rem;
+}
+
+.share-option-card span {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+/* Timer List Section Styles */
+.timer-list-section {
+    margin: 24px 0;
+}
+
+.timer-list-section h2 {
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: var(--text-main);
+    margin-bottom: 16px;
+}
+
+.timer-list-container {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.timer-list-item {
+    background: white;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    transition: var(--transition);
+}
+
+.timer-list-item:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    border-color: var(--primary-teal);
+}
+
+.timer-list-item.finished {
+    border-color: #e53e3e;
+    background: #fff5f5;
+}
+
+.timer-list-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.timer-list-name {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-main);
+    margin-bottom: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.timer-list-time {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--primary-teal);
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 4px;
+}
+
+.timer-list-item.finished .timer-list-time {
+    color: #e53e3e;
+}
+
+.timer-list-type {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.timer-list-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.timer-list-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: none;
+    background: var(--bg-gray);
+    color: var(--text-main);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+}
+
+.timer-list-btn:hover {
+    background: var(--primary-teal);
+    color: white;
+    transform: translateY(-1px);
+}
+
+.timer-list-btn.delete:hover {
+    background: #e53e3e;
+}
+
+.timer-list-btn svg {
+    width: 18px;
+    height: 18px;
+    pointer-events: none;
 }
