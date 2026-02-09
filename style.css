@@ -316,9 +316,41 @@ select:focus {
     font-size: 1.2rem;
     font-weight: 600;
     color: var(--text-main);
-    margin-bottom: 16px;
+    margin-bottom: 8px;
     min-height: 1.5rem;
 }
+
+.display-mode-container {
+    display: flex;
+    background: var(--bg-gray);
+    padding: 3px;
+    border-radius: 20px;
+    margin-bottom: 8px;
+    gap: 2px;
+}
+
+.mode-btn {
+    background: transparent;
+    color: var(--text-secondary);
+    border: none;
+    padding: 4px 14px;
+    border-radius: 18px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.mode-btn:hover {
+    color: var(--text-main);
+}
+
+.mode-btn.active {
+    background: var(--primary-teal);
+    color: white;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
 
 .timer-display {
     font-size: clamp(2rem, 13vw, 15rem);

@@ -41,7 +41,8 @@ const state = {
     stopwatchMode: 'immediate',
     actualStartTime: null,
     timerName: '',
-    lastIsWaiting: false
+    lastIsWaiting: false,
+    displayMode: 'normal'
 };
 
 // UI Elements
@@ -86,6 +87,9 @@ const swTargetSecondInput = document.getElementById('sw-target-second');
 const timerInfo = document.getElementById('timer-info');
 const timerNameInput = document.getElementById('timer-name-input');
 const timerNameDisplay = document.getElementById('timer-name-display');
+const modeNormalBtn = document.getElementById('mode-normal-btn');
+const modeMinutesBtn = document.getElementById('mode-minutes-btn');
+const modeSecondsBtn = document.getElementById('mode-seconds-btn');
 
 // Timer List Elements
 const timerListSection = document.getElementById('timer-list-section');
@@ -153,6 +157,9 @@ function setupListeners() {
     toggleBtn.addEventListener('click', toggleTimer);
     resetBtn.addEventListener('click', resetTimer);
     shareBtn.addEventListener('click', copyShareLink);
+    modeNormalBtn.addEventListener('click', () => setDisplayMode('normal'));
+    modeMinutesBtn.addEventListener('click', () => setDisplayMode('minutes'));
+    modeSecondsBtn.addEventListener('click', () => setDisplayMode('seconds'));
 
     swModeImmediate.addEventListener('click', () => setStopwatchMode('immediate'));
     swModeTarget.addEventListener('click', () => setStopwatchMode('target'));
@@ -227,6 +234,18 @@ function setupListeners() {
     enforceRange(newTargetHour, 1, 12);
     enforceRange(newTargetMinute, 0, 59);
     enforceRange(newTargetSecond, 0, 59);
+}
+
+function setDisplayMode(mode) {
+    state.displayMode = mode;
+
+    // Update active UI
+    modeNormalBtn.classList.toggle('active', mode === 'normal');
+    modeMinutesBtn.classList.toggle('active', mode === 'minutes');
+    modeSecondsBtn.classList.toggle('active', mode === 'seconds');
+
+    saveTimerState(state.timerId);
+    updateDisplay();
 }
 
 function setCountdownMode(mode) {
@@ -394,6 +413,9 @@ function loadTimer(id) {
     state.actualStartTime = data.actualStartTime;
     state.duration = data.duration;
     state.timerName = data.timerName || '';
+    state.displayMode = data.displayMode || 'normal';
+
+    setDisplayMode(state.displayMode);
 
     showTimer();
 }
@@ -449,7 +471,8 @@ function saveTimerState(id) {
         duration: state.duration,
         countdownMode: state.countdownMode,
         actualStartTime: state.actualStartTime,
-        timerName: state.timerName
+        timerName: state.timerName,
+        displayMode: state.displayMode
     };
     localStorage.setItem(`timer_state_${id}`, JSON.stringify(timerState));
 }
@@ -663,7 +686,26 @@ function formatDateTime(date) {
 }
 
 function renderTime(displaySeconds) {
-    const totalSeconds = Math.abs(state.type === 'stopwatch' ? Math.floor(displaySeconds) : Math.round(displaySeconds));
+    const total = Math.abs(displaySeconds);
+    const ms = Math.floor((total % 1) * 100);
+    const msFormatted = `<span class="timer-ms">${ms.toString().padStart(2, '0')}</span>`;
+
+    if (state.displayMode === 'seconds') {
+        const s = Math.floor(total);
+        timerDisplay.innerHTML = `${s}${msFormatted}<span class="timer-day-label">초</span>`;
+        return;
+    }
+
+    if (state.displayMode === 'minutes') {
+        const m = Math.floor(total / 60);
+        const s = Math.floor(total % 60);
+        const sStr = s.toString().padStart(2, '0');
+        timerDisplay.innerHTML = `${m}<span class="timer-day-label">분</span> ${sStr}${msFormatted}<span class="timer-day-label">초</span>`;
+        return;
+    }
+
+    // Normal View
+    const totalSeconds = Math.floor(total);
     const d = Math.floor(totalSeconds / 86400);
     const h = Math.floor((totalSeconds % 86400) / 3600);
     const m = Math.floor((totalSeconds % 3600) / 60);
@@ -679,12 +721,7 @@ function renderTime(displaySeconds) {
         s.toString().padStart(2, '0')
     ].join(':');
 
-    if (state.type === 'stopwatch') {
-        const ms = Math.floor((Math.abs(displaySeconds) % 1) * 100);
-        timerDisplay.innerHTML = `${formatted}<span class="timer-ms">${ms.toString().padStart(2, '0')}</span>`;
-    } else {
-        timerDisplay.innerHTML = formatted;
-    }
+    timerDisplay.innerHTML = `${formatted}${msFormatted}`;
 }
 
 function stopTimerAtZero() {
