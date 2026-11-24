@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { encodeSnapshot, normalizeLegacy } from '../legacy.js';
 
 const viewports = [
     [320, 568], [375, 667], [390, 844], [430, 932],
@@ -121,6 +122,16 @@ for (const [width, height] of viewports) {
             await page.evaluate(() => document.fonts.ready);
             await expect(page.locator('#create-form')).toBeVisible();
             await expectLayout(page, 'initial create form');
+            await expect(page.getByRole('heading', { level: 1 })).toHaveText('새 타이머 만들기');
+            const form = await page.locator('#create-form').boundingBox();
+            const list = await page.locator('#timer-list-section').boundingBox();
+            if (width >= 768) {
+                expect(list.x).toBeGreaterThan(form.x + form.width);
+                expect(list.y).toBeCloseTo(form.y);
+            } else {
+                expect(list.x).toBeCloseTo(form.x);
+                expect(list.y).toBeGreaterThan(form.y + form.height);
+            }
             if (sampleWidths.includes(width)) await capture(page, `${width}-create`);
 
             await page.locator('#mode-target').click();
@@ -153,6 +164,7 @@ for (const [width, height] of viewports) {
             await expectDialog(page, '#copy-dialog', () => page.keyboard.press('Escape'), '#share-btn');
 
             await page.locator('#back-to-home').click();
+            await expect(page.locator('#create-title')).toBeFocused();
             await page.getByRole('link', { name: /프로젝트 마감/ }).click();
             await page.locator('#mode-normal-btn').click();
             await expectLayout(page, 'deadline timer');
@@ -183,6 +195,125 @@ test('rotating and resizing keep the open dialog and its controls reachable', as
     await expectLayout(page, 'timer after resizing');
 });
 
+test('motion follows form changes, list updates, dialogs and keyboard interaction', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    await loadSavedTimers(page);
+
+    await page.locator('#mode-target').click();
+    const ampm = page.locator('#target-ampm');
+    if (await ampm.evaluate(element => getComputedStyle(element).appearance === 'base-select')) {
+        await ampm.click();
+        await expect(ampm).toHaveCSS('appearance', 'base-select');
+        await expect.poll(() => ampm.evaluate(element => element.matches(':open'))).toBe(true);
+        await page.keyboard.press('Escape');
+        await expect.poll(() => ampm.evaluate(element => element.matches(':open'))).toBe(false);
+    }
+    await page.locator('#mode-duration').click();
+    await expect(page.locator('#create-options')).not.toHaveAttribute('data-resizing');
+    const options = page.locator('#create-options');
+    const selector = page.locator('.timer-type-selector');
+    const selection = () => selector.evaluate(element => getComputedStyle(element, '::before').transform);
+    const initialSelection = await selection();
+    const expansion = await options.evaluate(element => {
+        document.querySelector('#type-stopwatch').click();
+        const resize = element.getAnimations().find(animation => animation.effect.getKeyframes().some(frame => frame.height));
+        return resize?.effect.getTiming().duration;
+    });
+    expect(expansion).toBe(220);
+    await expect.poll(selection).not.toBe(initialSelection);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(options).not.toHaveAttribute('data-resizing');
+    await page.locator('#sw-mode-target').click();
+    await expect(page.locator('#sw-target-date')).toBeVisible();
+    await expect(options).not.toHaveAttribute('data-resizing');
+    await expectLayout(page, 'scheduled form after expansion and resize');
+
+    const toggle = page.locator('#saved-toggle');
+    const panel = page.locator('#saved-panel');
+    const expandedHeight = (await panel.boundingBox()).height;
+    await toggle.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('link', { name: /프로젝트 마감/ })).toHaveCount(0);
+    await expect.poll(async () => (await panel.boundingBox())?.height || 0).toBe(0);
+    await toggle.press('Enter');
+    await expect.poll(async () => (await panel.boundingBox()).height).toBeCloseTo(expandedHeight);
+
+    const rowChanges = await panel.evaluate(element => {
+        const timers = JSON.parse(localStorage.getItem('timerList'));
+        localStorage.setItem('timerList', JSON.stringify([{ id: 'new', name: '새 항목', type: 'stopwatch' }, ...timers.reverse()]));
+        window.dispatchEvent(new StorageEvent('storage', { key: 'timerList' }));
+        return [...element.querySelectorAll('li')].map(row => row.getAnimations().flatMap(animation => animation.effect.getKeyframes()));
+    });
+    expect(rowChanges[0][0].opacity).toBe('0');
+    expect(rowChanges[1][0].transform).toMatch(/translateY/);
+    await expect(page.getByRole('link', { name: /새 항목/ })).toBeVisible();
+    const exit = await page.locator('[data-key="local:new"] button').evaluate(button => {
+        button.click();
+        button.click();
+        return document.querySelector('.timer-list-item[aria-hidden]')?.getAnimations()[0]?.effect.getTiming().duration;
+    });
+    expect(exit).toBe(180);
+    await expect(page.locator('.timer-list-item[aria-hidden]')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /새 항목/ })).toHaveCount(0);
+
+    await page.getByRole('link', { name: /프로젝트 마감/ }).click();
+    await expect(page.locator('#timer-name-display')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#back-to-home')).toBeFocused();
+    const tooltip = page.locator('#action-tooltip');
+    await expect(tooltip).toHaveAttribute('data-visible', 'focus');
+    await expect(tooltip).toHaveText('타이머 만들기');
+    await page.keyboard.press('Escape');
+    await expect(tooltip).not.toHaveAttribute('data-visible');
+
+    await activateWithKeyboard(page, '#change-target-btn');
+    const dialog = page.locator('#change-target-modal');
+    await expect(dialog).toHaveCSS('opacity', '1');
+    await expectDialogFits(page, '#change-target-modal');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#change-target-btn')).toBeFocused();
+
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+    await expect(page.locator('body')).toHaveClass('dark-mode');
+    await capture(page, '390-dark-timer');
+    await page.locator('#back-to-home').click();
+    await page.locator('#type-countdown').click();
+    await expect(options).not.toHaveAttribute('data-resizing');
+    await expect(page.locator('#landing-view')).toHaveCSS('animation-name', 'none');
+    expect(await selection()).toBe(initialSelection);
+    await expectLayout(page, 'dark home with reduced motion');
+    await capture(page, '390-dark-home');
+});
+
+test('a shared timer uses a skeleton until its clock is ready', async ({ page }) => {
+    const timer = normalizeLegacy({ type: 'stopwatch', active: false, pauseTime: 90, timerName: '공유 스톱워치' }, Date.now());
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/query', async route => {
+        await gate;
+        await route.fulfill({
+            headers: { 'access-control-allow-origin': '*' },
+            json: { status: 'success', value: { role: 'snapshot', snapshot: encodeSnapshot(timer).slice(2) } }
+        });
+    });
+    try {
+        await page.goto('/#s/ABCDEFGHIJKLMNOPQRSTUV');
+        const display = page.locator('#timer-display');
+        await expect(display).toHaveClass(/loading/);
+        await expect(display).toHaveAttribute('aria-busy', 'true');
+        await expect(display).toHaveAccessibleName('시간 불러오는 중');
+        expect(await display.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('clock-skeleton');
+        release();
+        await expect(page.locator('#timer-name-display')).toHaveText('공유 스톱워치');
+        await expect(display).not.toHaveAttribute('aria-busy');
+        await expect(display.locator('.timer-clock')).toHaveText('00:01:3000');
+    } finally {
+        release();
+    }
+});
+
 test.describe('saved timers on touch', () => {
     test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
 
@@ -201,20 +332,48 @@ test.describe('saved timers on touch', () => {
     });
 });
 
-test('fullscreen clock and controls stay within the available area after resizing', async ({ page }) => {
+test('the clock fits wide glyphs and scaled layouts in both timer views', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 620 });
     await page.goto('/');
     await loadSavedTimers(page);
+    await expect(page.getByText('100,000,000일 00:00:00 · 일시정지')).toBeVisible();
     await page.getByRole('link', { name: new RegExp(longName) }).click();
-    test.skip(!(await page.evaluate(() => document.fullscreenEnabled)), 'Fullscreen API unavailable');
-    await page.locator('#fullscreen-btn').click();
-    await expect(page.locator('#app:fullscreen')).toBeVisible();
-    // Exercise wider glyph metrics than the system font used by the test runner.
     await page.addStyleTag({ content: '.timer-clock { font-family: monospace; letter-spacing: .16em; }' });
 
-    for (const [width, height] of [[1920, 1080], [320, 568], [844, 390], [844, 180], [620, 140], [1180, 820]]) {
+    const groupedValues = {
+        normal: ['[data-days]', '100,000,000'],
+        minutes: ['[data-minutes]', '144,000,000,000'],
+        seconds: ['[data-time]', '8,640,000,000,000']
+    };
+    const clockOverflow = () => page.locator('#timer-display').evaluate(display => {
+        const bounds = display.getBoundingClientRect();
+        const clock = display.querySelector('.timer-clock');
+        const text = document.createRange();
+        text.selectNodeContents(clock);
+        return [...text.getClientRects(), ...[...clock.children].map(part => part.getBoundingClientRect())].some(rect =>
+            rect.left < bounds.left + 4 || rect.right > bounds.right - 4
+        );
+    });
+
+    for (const [mode, [selector, value]] of Object.entries(groupedValues)) {
+        await page.locator(`#mode-${mode}-btn`).click();
+        await expect(page.locator(`#timer-display ${selector}`)).toHaveText(value);
+        await expect.poll(clockOverflow, `regular layout, ${mode}`).toBe(false);
+    }
+    if (!(await page.evaluate(() => document.fullscreenEnabled))) return;
+
+    await page.locator('#fullscreen-btn').click();
+    await expect(page.locator('#app:fullscreen')).toBeVisible();
+
+    for (const [width, height, scale = 1] of [
+        [1920, 1080], [320, 568], [844, 390, .8], [844, 180], [620, 140], [1180, 820, 1.25]
+    ]) {
         await page.setViewportSize({ width, height });
-        for (const mode of ['normal', 'minutes', 'seconds']) {
+        await page.locator('#timer-display').evaluate((display, scale) => { display.style.zoom = scale; }, scale);
+        for (const [mode, [selector, value]] of Object.entries(groupedValues)) {
             await page.locator(`#mode-${mode}-btn`).evaluate(button => button.click());
+            await expect(page.locator(`#timer-display ${selector}`)).toHaveText(value);
+            await expect.poll(clockOverflow, `fullscreen ${width}x${height} scale ${scale}, ${mode}`).toBe(false);
             await expect.poll(() => page.locator('#app').evaluate(app => {
                 const bounds = app.getBoundingClientRect();
                 const overflow = [];
@@ -222,23 +381,13 @@ test('fullscreen clock and controls stay within the available area after resizin
                 if (app.scrollHeight > app.clientHeight + 1) overflow.push('vertical scrolling');
                 const right = bounds.left + app.clientWidth;
                 const bottom = bounds.top + app.clientHeight;
-                const display = app.querySelector('#timer-display');
-                const text = document.createRange();
-                text.selectNodeContents(display.querySelector('.timer-clock'));
-                const displayBounds = display.getBoundingClientRect();
-                for (const rect of text.getClientRects()) {
-                    if (rect.left < displayBounds.left - 1 || rect.right > displayBounds.right + 1) {
-                        overflow.push('clock text extends outside the display');
-                        break;
-                    }
-                }
-                return [...app.querySelectorAll('#timer-view button, .timer-clock-part')]
+                return [...app.querySelectorAll('#timer-view button')]
                     .filter(element => element.checkVisibility())
                     .filter(element => {
                         const rect = element.getBoundingClientRect();
                         return rect.left < bounds.left - 1 || rect.right > right + 1
                             || rect.top < bounds.top - 1 || rect.bottom > bottom + 1;
-                    }).map(element => element.id || element.textContent).concat(overflow);
+                    }).map(element => element.id).concat(overflow);
             }), `${width}x${height}, ${mode}`).toEqual([]);
         }
     }

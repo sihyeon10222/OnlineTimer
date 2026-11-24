@@ -1,36 +1,21 @@
 .timer-page {
     display: grid;
     justify-items: start;
-    gap: clamp(.875rem, 2.5vw, 1.25rem);
-    max-inline-size: 65rem;
+    gap: clamp(.75rem, 2vw, 1.25rem);
+    max-inline-size: 58rem;
     margin-inline: auto;
-    padding-block-start: clamp(.75rem, 3vw, 2rem);
+    padding-block-start: clamp(.625rem, 2vw, 1.5rem);
 }
 
 .timer-back {
-    display: inline-flex;
-    align-items: center;
-    gap: .5rem;
-    min-block-size: var(--control-size);
-    margin-inline-start: -.5rem;
-    padding: .375rem .5rem;
-    border: 0;
-    border-radius: var(--radius-control);
+    border-color: transparent;
     background: transparent;
     color: var(--muted);
-    font-size: .875rem;
-    font-weight: 650;
-    line-height: 1.3;
-}
-
-.timer-back .icon {
-    inline-size: 1rem;
-    block-size: 1rem;
 }
 
 @media (hover: hover) {
     .timer-back:hover {
-        background: var(--accent-soft);
+        background: var(--surface-hover);
         color: var(--accent-text);
     }
 }
@@ -51,10 +36,10 @@
 
 .timer-name-display {
     max-inline-size: 100%;
-    font-size: clamp(1.625rem, 1.1rem + 2vw, 2.875rem);
-    font-weight: 780;
-    letter-spacing: -.045em;
-    line-height: 1.12;
+    font-size: clamp(1.625rem, 1.1rem + 2vw, 2.75rem);
+    font-weight: 720;
+    letter-spacing: -.04em;
+    line-height: 1.15;
     overflow-wrap: anywhere;
 }
 
@@ -124,13 +109,16 @@
 .timer-face {
     container-type: inline-size;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     align-content: center;
     gap: clamp(.75rem, 2.5vw, 1.25rem);
     min-inline-size: 0;
     min-block-size: clamp(12rem, 34vw, 21.5rem);
-    border-block: 1px solid var(--border);
-    padding-block: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: clamp(.75rem, 2.5vw, 1.5rem);
+    background: var(--surface);
     text-align: center;
 }
 
@@ -144,25 +132,31 @@
 }
 
 .display-mode-container {
-    display: flex;
-    gap: .375rem;
+    --segment-padding: .1875rem;
+    --segment-gap: .125rem;
+    --segment-count: 3;
+    grid-auto-columns: minmax(var(--control-size), 1fr);
 }
 
 .display-mode-container button {
-    min-inline-size: var(--control-size);
-    min-block-size: var(--control-size);
-    padding: .25rem;
-    border: 0;
-    background: transparent;
-    color: var(--muted);
-    font-size: .875rem;
+    padding-inline: .375rem;
+    font-size: .8125rem;
 }
 
-.display-mode-container button[aria-pressed="true"] {
-    color: var(--accent-text);
-    font-weight: 700;
-    text-decoration: underline;
-    text-underline-offset: .35em;
+@container (max-width: 10rem) {
+    .display-mode-container {
+        grid-auto-flow: row;
+        grid-template-columns: minmax(0, 1fr);
+        inline-size: 100%;
+    }
+
+    .display-mode-container::before {
+        inset-block-end: auto;
+        inset-inline-end: var(--segment-padding);
+        inline-size: auto;
+        block-size: calc((100% - 2 * var(--segment-padding) - 2 * var(--segment-gap)) / 3);
+        transform: translateY(calc(var(--segment-index, 0) * (100% + var(--segment-gap))));
+    }
 }
 
 .timer-page .secondary-btn:not(:disabled) {
@@ -171,16 +165,18 @@
 }
 
 @media (hover: hover) {
-    .display-mode-container button:hover,
     .timer-page .secondary-btn:hover:not(:disabled) {
+        background: var(--surface-hover);
         color: var(--accent-text);
-        text-decoration: underline;
-        text-underline-offset: .25em;
     }
 }
 
 .timer-display {
+    --clock-height-limit: min(8.625rem, 17cqi);
+
+    container-type: inline-size;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     align-content: center;
     gap: .2em;
@@ -189,32 +185,70 @@
     min-block-size: clamp(5rem, 18vw, 11.5rem);
     color: var(--text);
     font-size: clamp(1.5rem, 9vw, 8.625rem);
-    font-size: min(8.625rem, 17cqi, calc(95cqi / var(--timer-fit, 5.5)));
+    font-size: var(--clock-height-limit);
     font-weight: 760;
     font-variant-numeric: tabular-nums;
     letter-spacing: -.028em;
     line-height: 1;
+    transition: color var(--motion-micro) var(--ease-out);
 }
 
 .timer-display.finished {
     color: var(--danger);
 }
 
+.timer-display.loading {
+    color: transparent;
+    position: relative;
+}
+
+.timer-display.loading::before {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    inline-size: min(64%, 20rem);
+    block-size: clamp(1.5rem, 8cqi, 3.75rem);
+    border-radius: var(--radius-control);
+    background: var(--surface-muted);
+    transform: translate(-50%, -50%);
+    animation: clock-skeleton 1.15s var(--ease-out) 2 alternate;
+    content: "";
+}
+
+@keyframes clock-skeleton {
+    from { opacity: .52; }
+    to { opacity: 1; }
+}
+
+.timer-display.loading + .timer-info {
+    display: none;
+}
+
+/* Measure the entire row at its natural width, including the fraction and units. */
 .timer-clock {
     display: flex;
+    inline-size: max-content;
+    font-size: min(var(--clock-height-limit), var(--clock-fit-size, calc(75cqi / var(--timer-fit, 5.5))));
     white-space: nowrap;
     align-items: baseline;
     justify-content: center;
-    gap: .125em .22em;
-    max-inline-size: 100%;
+    gap: .22em;
+}
+
+.timer-display.loaded .timer-clock {
+    animation: clock-ready var(--motion-hover) var(--ease-out) both;
+}
+
+@keyframes clock-ready {
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 
 .timer-clock-part {
-    max-inline-size: 100%;
+    flex: none;
 }
 
 .timer-ms, .timer-unit {
-    color: var(--accent-text);
+    color: var(--muted);
     font-weight: 680;
     letter-spacing: -.025em;
 }
@@ -302,7 +336,7 @@
 
     .timer-display {
         min-block-size: clamp(3.5rem, 20dvh, 6rem);
-        font-size: min(16dvh, 17cqi, calc(95cqi / var(--timer-fit, 5.5)));
+        --clock-height-limit: min(16dvh, 17cqi);
     }
 }
 
@@ -337,6 +371,7 @@
     block-size: 100%;
     max-inline-size: none;
     padding-block: calc(max(.5rem, env(safe-area-inset-top)) + var(--control-size)) max(.5rem, env(safe-area-inset-bottom));
+    animation: none;
 }
 
 #app:fullscreen {
@@ -376,25 +411,16 @@
     min-block-size: 0;
     border: 0;
     padding: 0;
+    background: transparent;
 }
 
 #app:fullscreen .timer-display {
+    --clock-height-limit: 80cqb;
+
     container-type: size;
     flex: 1 0 1rem;
     min-block-size: 0;
     font-size: 1rem;
-}
-
-/* Keep the row intrinsic so its measured width includes every glyph and gap. */
-#app:fullscreen .timer-clock {
-    inline-size: max-content;
-    max-inline-size: none;
-    font-size: min(90cqb, calc(95cqi / var(--clock-width-in-em, 1.2 * var(--timer-fit, 5.5))));
-}
-
-#app:fullscreen .timer-clock-part {
-    flex: none;
-    max-inline-size: none;
 }
 
 #app:fullscreen :is(#retry-btn, .timer-body > .feedback) {
