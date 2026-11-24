@@ -1,0 +1,418 @@
+.timer-page {
+    display: grid;
+    justify-items: start;
+    gap: clamp(.875rem, 2.5vw, 1.25rem);
+    max-inline-size: 65rem;
+    margin-inline: auto;
+    padding-block-start: clamp(.75rem, 3vw, 2rem);
+}
+
+.timer-back {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    min-block-size: var(--control-size);
+    margin-inline-start: -.5rem;
+    padding: .375rem .5rem;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--muted);
+    font-size: .875rem;
+    font-weight: 650;
+    line-height: 1.3;
+}
+
+.timer-back .icon {
+    inline-size: 1rem;
+    block-size: 1rem;
+}
+
+@media (hover: hover) {
+    .timer-back:hover {
+        background: var(--accent-soft);
+        color: var(--accent-text);
+    }
+}
+
+.timer-heading {
+    display: grid;
+    gap: .875rem;
+    inline-size: 100%;
+    min-inline-size: 0;
+}
+
+.timer-heading-copy {
+    display: grid;
+    justify-items: start;
+    gap: .5rem;
+    min-inline-size: 0;
+}
+
+.timer-name-display {
+    max-inline-size: 100%;
+    font-size: clamp(1.625rem, 1.1rem + 2vw, 2.875rem);
+    font-weight: 780;
+    letter-spacing: -.045em;
+    line-height: 1.12;
+    overflow-wrap: anywhere;
+}
+
+.timer-type-label, .timer-status, .timer-info {
+    max-inline-size: 100%;
+    font-size: .8125rem;
+    font-weight: 650;
+    line-height: 1.35;
+}
+
+.timer-type-label, .timer-status {
+    display: inline-flex;
+    align-items: center;
+    gap: .425rem;
+    color: var(--muted);
+}
+
+.timer-type-label:empty, .timer-share-actions:not(:has(button:not(.hidden))),
+.timer-tools:not(:has(button:not(.hidden))) {
+    display: none;
+}
+
+.timer-type-label[data-state="running"] {
+    color: var(--accent-text);
+}
+
+.timer-type-label[data-state="finished"], .timer-status[data-status="offline"],
+.timer-status[data-status="missing"] {
+    color: var(--danger);
+}
+
+.timer-status[data-status="live"] {
+    color: var(--positive);
+}
+
+.timer-status::before {
+    content: "";
+    flex: none;
+    inline-size: .4375rem;
+    block-size: .4375rem;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.timer-share-actions, .timer-controls, .timer-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    min-inline-size: 0;
+}
+
+.timer-share-actions > button {
+    flex: 1 1 7.75rem;
+}
+
+.timer-page :is(.timer-share-actions, .timer-tools) .icon {
+    inline-size: 1rem;
+    block-size: 1rem;
+}
+
+.timer-body {
+    display: grid;
+    gap: clamp(.75rem, 2vw, 1.25rem);
+    inline-size: 100%;
+}
+
+.timer-face {
+    container-type: inline-size;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: clamp(.75rem, 2.5vw, 1.25rem);
+    min-inline-size: 0;
+    min-block-size: clamp(12rem, 34vw, 21.5rem);
+    border-block: 1px solid var(--border);
+    padding-block: 1rem;
+    text-align: center;
+}
+
+.timer-face-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .625rem;
+    inline-size: 100%;
+}
+
+.display-mode-container {
+    display: flex;
+    gap: .375rem;
+}
+
+.display-mode-container button {
+    min-inline-size: var(--control-size);
+    min-block-size: var(--control-size);
+    padding: .25rem;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: .875rem;
+}
+
+.display-mode-container button[aria-pressed="true"] {
+    color: var(--accent-text);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: .35em;
+}
+
+.timer-page .secondary-btn:not(:disabled) {
+    border-color: transparent;
+    background: transparent;
+}
+
+@media (hover: hover) {
+    .display-mode-container button:hover,
+    .timer-page .secondary-btn:hover:not(:disabled) {
+        color: var(--accent-text);
+        text-decoration: underline;
+        text-underline-offset: .25em;
+    }
+}
+
+.timer-display {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: .2em;
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: clamp(5rem, 18vw, 11.5rem);
+    color: var(--text);
+    font-size: clamp(1.5rem, 9vw, 8.625rem);
+    font-size: min(8.625rem, 17cqi, calc(95cqi / var(--timer-fit, 5.5)));
+    font-weight: 760;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.028em;
+    line-height: 1;
+}
+
+.timer-display.finished {
+    color: var(--danger);
+}
+
+.timer-clock {
+    display: flex;
+    white-space: nowrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: .125em .22em;
+    max-inline-size: 100%;
+}
+
+.timer-clock-part {
+    max-inline-size: 100%;
+}
+
+.timer-ms, .timer-unit {
+    color: var(--accent-text);
+    font-weight: 680;
+    letter-spacing: -.025em;
+}
+
+.timer-ms {
+    margin-inline-start: .18em;
+    font-size: .43em;
+}
+
+.timer-ms::before {
+    content: ".";
+}
+
+.timer-unit {
+    margin-inline-start: .2em;
+    font-size: .42em;
+}
+
+.timer-info {
+    color: var(--muted);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.timer-info.waiting {
+    color: var(--accent-text);
+}
+
+.timer-controls, .timer-tools {
+    justify-content: center;
+}
+
+.timer-controls > button {
+    min-block-size: 3rem;
+}
+
+.timer-controls > .primary-btn {
+    min-inline-size: min(100%, 10rem);
+}
+
+.timer-tools #alarm-btn[aria-pressed="true"] {
+    color: var(--accent-text);
+}
+
+.timer-body > .feedback {
+    justify-self: center;
+    text-align: center;
+}
+
+.timer-body > .feedback:empty {
+    position: absolute;
+}
+
+@media (max-width: 35rem) {
+    .timer-face-toolbar {
+        justify-content: center;
+    }
+
+    .timer-controls > .primary-btn {
+        flex: 1 0 100%;
+    }
+
+    .timer-controls > .secondary-btn, .timer-tools > button {
+        flex: 1 1 7rem;
+    }
+}
+
+@media (min-width: 38rem) {
+    .timer-share-actions > button {
+        flex: 0 1 auto;
+    }
+}
+
+@media (min-width: 48rem) {
+    .timer-heading {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: end;
+    }
+}
+
+@media (max-height: 36rem) and (orientation: landscape) {
+    .timer-face {
+        min-block-size: clamp(8rem, 32dvh, 13rem);
+    }
+
+    .timer-display {
+        min-block-size: clamp(3.5rem, 20dvh, 6rem);
+        font-size: min(16dvh, 17cqi, calc(95cqi / var(--timer-fit, 5.5)));
+    }
+}
+
+.timer-page .timer-icon-action {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    justify-content: center;
+    inline-size: var(--control-size);
+    min-block-size: var(--control-size);
+    margin: 0;
+    padding: 0;
+}
+
+.timer-icon-action > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.timer-page .timer-icon-action .icon {
+    inline-size: var(--icon-size);
+    block-size: var(--icon-size);
+}
+
+#app:fullscreen .timer-page {
+    position: relative;
+    grid-template-rows: minmax(0, 1fr);
+    block-size: 100%;
+    max-inline-size: none;
+    padding-block: calc(max(.5rem, env(safe-area-inset-top)) + var(--control-size)) max(.5rem, env(safe-area-inset-bottom));
+}
+
+#app:fullscreen {
+    padding-block-end: 0;
+}
+
+#app:fullscreen .timer-heading {
+    position: absolute;
+    inset-block-start: max(.5rem, env(safe-area-inset-top));
+    inset-inline-end: 0;
+    inline-size: auto;
+}
+
+#app:fullscreen :is(
+    .timer-heading-copy, #back-to-home, #share-btn, #control-link-btn,
+    #alarm-btn, #display-modes, #timer-info, .timer-tools, #reset-btn,
+    #change-target-btn, .timer-controls:has(#toggle-btn:not(.hidden)) #restart-btn,
+    #timer-status:is([data-status="live"], [data-status="local"])
+) {
+    display: none;
+}
+
+#app:fullscreen .timer-controls:not(:has(button:not(.hidden):not(#change-target-btn))) {
+    display: none;
+}
+
+#app:fullscreen .timer-body,
+#app:fullscreen .timer-face {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(.375rem, 1.5vh, 1.25rem);
+}
+
+#app:fullscreen .timer-face {
+    flex: 1 0 auto;
+    align-items: stretch;
+    min-block-size: 0;
+    border: 0;
+    padding: 0;
+}
+
+#app:fullscreen .timer-display {
+    container-type: size;
+    flex: 1 0 1rem;
+    min-block-size: 0;
+    font-size: 1rem;
+}
+
+/* Keep the row intrinsic so its measured width includes every glyph and gap. */
+#app:fullscreen .timer-clock {
+    inline-size: max-content;
+    max-inline-size: none;
+    font-size: min(90cqb, calc(95cqi / var(--clock-width-in-em, 1.2 * var(--timer-fit, 5.5))));
+}
+
+#app:fullscreen .timer-clock-part {
+    flex: none;
+    max-inline-size: none;
+}
+
+#app:fullscreen :is(#retry-btn, .timer-body > .feedback) {
+    align-self: center;
+}
+
+#app:fullscreen .timer-body > .feedback {
+    flex: none;
+}
+
+#app:fullscreen .timer-face-toolbar {
+    justify-content: center;
+}
+
+#app:fullscreen .timer-face-toolbar:not(:has(#timer-status:not([data-status="live"], [data-status="local"]))) {
+    display: none;
+}
+
+#app:fullscreen .timer-controls > .primary-btn {
+    flex: none;
+}
