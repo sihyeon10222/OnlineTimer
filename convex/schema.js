@@ -29,7 +29,9 @@ export default defineSchema({
     rateLimits: defineTable({
         key: v.string(),
         tokens: v.number(),
-        updatedAt: v.number()
+        updatedAt: v.number(),
+        // Per-caller buckets only (key "caller:<hash>"): refused outright until this time.
+        blockedUntil: v.optional(v.number())
     }).index('by_key', ['key']),
     shareLinks: defineTable({
         codeHash: v.string(),

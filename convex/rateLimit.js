@@ -19,6 +19,22 @@ export const LIMITS = {
     unlock: { rate: 10, periodMs: 60_000, burst: 10 }
 };
 
+// One caller (an IP, as seen by /api/gate): more than 30 new rows in 10 minutes blocks that
+// caller for an hour. The Vercel firewall applies the same rule before the function even runs;
+// this is the backstop that does not depend on the hosting plan.
+export const CALLER_LIMIT = { rate: 30, periodMs: 600_000, burst: 30 };
+export const CALLER_BLOCK_MS = 60 * 60 * 1000;
+
+// Pure: whether a caller may add a row now, and the bucket to store either way.
+export function admitCaller(bucket, now) {
+    if (bucket?.blockedUntil > now) return { ok: false, retryAt: bucket.blockedUntil, bucket: null };
+    const fresh = bucket?.blockedUntil ? null : bucket;
+    const result = takeToken(fresh, CALLER_LIMIT, now);
+    if (result.ok) return { ok: true, bucket: { tokens: result.tokens, updatedAt: now, blockedUntil: undefined } };
+    const retryAt = now + CALLER_BLOCK_MS;
+    return { ok: false, retryAt, bucket: { tokens: 0, updatedAt: now, blockedUntil: retryAt } };
+}
+
 // Per-room buckets, removed along with their timer.
 export const ROOM_LIMITS = ['share', 'apply', 'owner', 'unlock'];
 

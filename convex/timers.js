@@ -3,7 +3,7 @@ import { ConvexError, v } from 'convex/values';
 import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, ROOM_ID, SHARE_CODE, createTimerState, isDateTime, transitionTimer } from '../timer-model.js';
 import { mode, phase } from './schema.js';
 import { decodeSnapshot } from '../legacy.js';
-import { ROOM_LIMITS, checkGate, consume } from './rateLimit.js';
+import { ROOM_LIMITS, admitCaller, checkGate, consume } from './rateLimit.js';
 
 const access = { roomId: v.string(), key: v.string() };
 const PIN_ATTEMPTS = 5;
@@ -143,6 +143,28 @@ export const authorize = query({
     handler: async (ctx, args) => {
         const timer = await matchingTimer(ctx, args);
         return timer ? privateRole(timer) : null;
+    }
+});
+
+// Called by /api/gate before each new row, with a hash of the caller's IP. Refusals are returned,
+// not thrown, so that a new block is saved.
+export const admit = mutation({
+    args: { caller: v.string(), gate: v.optional(v.string()) },
+    handler: async (ctx, { caller, gate }) => {
+        checkGate(gate);
+        if (!/^[0-9a-f]{64}$/.test(caller)) throw new ConvexError('invalid');
+        const key = `caller:${caller}`;
+        const now = Date.now();
+        const row = await ctx.db.query('rateLimits').withIndex('by_key', index => index.eq('key', key)).unique();
+        const result = admitCaller(row, now);
+        if (result.bucket) {
+            if (row) await ctx.db.patch(row._id, result.bucket);
+            else {
+                const { blockedUntil, ...bucket } = result.bucket;
+                await ctx.db.insert('rateLimits', { key, ...bucket, ...(blockedUntil ? { blockedUntil } : {}) });
+            }
+        }
+        return result.ok ? { ok: true } : { ok: false, retryAt: result.retryAt };
     }
 });
 

@@ -52,7 +52,31 @@ export function parseShareHash(hash) {
 // Calls that add rows go through the site's /api/gate function so the Vercel firewall can limit
 // them per IP. The Vite dev server has no /api functions, so development calls Convex directly
 // (the local backend does not ask for the gate secret).
+//
+// Over 30 in 10 minutes blocks the address for an hour. This device then stops asking until the
+// hour is up, so it does not keep calling (and keep the block going) in the meantime.
+const BLOCK_KEY = 'createBlockedUntil';
+const BLOCK_MS = 60 * 60 * 1000;
+
+function blockedUntil() {
+    try {
+        const until = Number(localStorage.getItem(BLOCK_KEY));
+        return until > Date.now() ? until : 0;
+    } catch {
+        return 0;
+    }
+}
+
+function block(until) {
+    // Never longer than an hour from now, whatever the response said.
+    const at = Math.min(Number.isFinite(until) && until > Date.now() ? until : Infinity, Date.now() + BLOCK_MS);
+    try { localStorage.setItem(BLOCK_KEY, String(at)); } catch { /* The server still refuses. */ }
+    return Object.assign(new Error('blocked'), { data: 'blocked', retryAt: at });
+}
+
 async function gated(fn, args, direct) {
+    const until = blockedUntil();
+    if (until) throw Object.assign(new Error('blocked'), { data: 'blocked', retryAt: until });
     if (import.meta.env.DEV) return direct();
     let response;
     try {
@@ -65,10 +89,11 @@ async function gated(fn, args, direct) {
     } catch {
         throw new Error('unavailable');
     }
-    // The firewall answers 429 with no JSON body.
-    if (response.status === 429) throw Object.assign(new Error('rateLimited'), { data: 'rateLimited' });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(body.error ?? 'unavailable'), { data: body.error ?? 'unavailable' });
+    const body = await response.json().catch(() => null);
+    // The firewall's own refusal (429 while counting, 403 during the hour-long block) has no JSON.
+    if (!body && (response.status === 429 || response.status === 403)) throw block();
+    if (body?.error === 'blocked') throw block(body.retryAt);
+    if (!response.ok || !body) throw Object.assign(new Error(body?.error ?? 'unavailable'), { data: body?.error ?? 'unavailable' });
     return body.value;
 }
 

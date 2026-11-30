@@ -92,3 +92,25 @@ test('token bucket allows a burst, refuses beyond it and refills over time', asy
     // A clock that moves backwards never adds tokens.
     assert.equal(takeToken(bucket, limit, now - 5000).ok, false);
 });
+
+test('a caller over 30 new rows in 10 minutes is blocked for an hour', async () => {
+    const { admitCaller, CALLER_BLOCK_MS } = await import('../convex/rateLimit.js');
+    let bucket = null;
+    for (let i = 0; i < 30; i += 1) {
+        const result = admitCaller(bucket, now);
+        assert.equal(result.ok, true);
+        bucket = result.bucket;
+    }
+    const refused = admitCaller(bucket, now + 1000);
+    assert.equal(refused.ok, false);
+    assert.equal(refused.retryAt, now + 1000 + CALLER_BLOCK_MS);
+    bucket = refused.bucket;
+    // Still blocked just before the hour is up, even though tokens would have refilled.
+    const during = admitCaller(bucket, now + CALLER_BLOCK_MS);
+    assert.equal(during.ok, false);
+    assert.equal(during.bucket, null);
+    // After the hour the caller starts again with a full allowance.
+    const after = admitCaller(bucket, now + 1000 + CALLER_BLOCK_MS);
+    assert.equal(after.ok, true);
+    assert.equal(after.bucket.tokens, 29);
+});

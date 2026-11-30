@@ -1,15 +1,26 @@
 // POST /api/gate: the only way to add rows (a new live timer, or a snapshot share link). The
 // Vercel firewall limits each IP here, which Convex cannot do because it never sees the caller's
 // address. This function passes the call on with the secret that Convex requires for these writes.
+import { createHash } from 'node:crypto';
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
 import { convexUrl, requestOrigin } from './_lib/timer-card.js';
 
 const MAX_BODY = 4096;
+const admit = makeFunctionReference('timers:admit');
 const calls = {
     create: makeFunctionReference('timers:create'),
     snapshot: makeFunctionReference('timers:share')
 };
+
+// The caller's address as Vercel's edge saw it (Vercel sets these headers itself and drops any
+// the client sent). Only a keyed hash is stored, never the address.
+function callerId(request, secret) {
+    const ip = request.headers.get('x-real-ip')
+        || request.headers.get('x-forwarded-for')?.split(',')[0].trim()
+        || 'unknown';
+    return createHash('sha256').update(`caller:${secret ?? ''}:${ip}`).digest('hex');
+}
 
 const reply = (status, body) => new Response(JSON.stringify(body), {
     status,
@@ -45,6 +56,10 @@ export async function POST(request) {
             logger: false,
             fetch: (input, options) => fetch(input, { ...options, signal: AbortSignal.timeout(5000) })
         });
+        // One IP: more than 30 new rows in 10 minutes blocks it for an hour (also enforced by the
+        // Vercel firewall, which stops the request before this function runs).
+        const admitted = await client.mutation(admit, { caller: callerId(request, gate), ...(gate ? { gate } : {}) });
+        if (!admitted.ok) return reply(429, { error: 'blocked', retryAt: admitted.retryAt });
         return reply(200, { value: await client.mutation(fn, args) });
     } catch (error) {
         // Convex's own refusals (rateLimited, invalid, collision, …) pass through for the app's
