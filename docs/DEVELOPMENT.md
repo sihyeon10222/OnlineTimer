@@ -208,7 +208,7 @@ npm run build
 
 코드 밖에서 대시보드로 거는 설정입니다.
 
-- **Vercel Firewall**: `/api/og`, `/s/*`에 IP당 분당 60회 초과 시 429를 돌려주는 rate limit 규칙이 있습니다. 공격이 의심되면 Firewall에서 **Attack Challenge Mode**를 켭니다(사람은 브라우저 확인 후 통과, 봇은 차단).
+- **Vercel Firewall**: `/api/og`, `/api/share`, `/s/*`에 IP당 분당 60회 초과 시 429를 돌려주는 rate limit 규칙이 있습니다. 공격이 의심되면 Firewall에서 **Attack Challenge Mode**를 켭니다(사람은 브라우저 확인 후 통과, 봇은 차단).
 - **Vercel Spend Management**: 팀 설정 → Billing에서 지출 상한과 알림을 켭니다. 상한에 닿으면 프로젝트를 일시 중지하도록 할 수 있습니다.
 - **Convex 사용량**: 대시보드의 Usage에서 함수 호출·DB 대역폭·저장 용량을 확인하고, 플랜 한도 알림을 켭니다. 갑자기 `rateLimited` 오류가 늘면 공격 신호입니다.
 - Convex 주소(`*.convex.cloud`)는 공개되어 있고 Vercel 방화벽을 거치지 않으므로, Convex 쪽 방어는 위 함수 단위 한도가 전부입니다.
