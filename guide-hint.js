@@ -67,56 +67,96 @@ export function playDialHint({ force = false } = {}) {
     const hint = document.createElement('div');
     hint.className = `dial-hint dial-hint--${mode}`;
     hint.setAttribute('aria-hidden', 'true');
-    hint.innerHTML = `<span class="dial-hint-icon">${mode === 'touch' ? FINGER : MOUSE}</span>`;
+    hint.innerHTML = `<span class="dial-hint-touch"></span><span class="dial-hint-icon">${mode === 'touch' ? FINGER : MOUSE}</span>`;
+    // A soft pulsing ring around the minutes draws the eye to where the gesture works.
+    const ring = document.createElement('span');
+    ring.className = 'dial-hint-ring';
+    ring.setAttribute('aria-hidden', 'true');
     const caption = document.createElement('p');
     caption.className = 'dial-hint-caption';
     caption.setAttribute('role', 'status');
     caption.textContent = mode === 'touch' ? '위아래로 밀어서 바꿀 수 있어요' : '휠을 굴려서 바꿀 수 있어요';
-    field.append(hint, caption);
+    field.append(ring, hint, caption);
 
+    // Two rounds of "push up, pull back", about 5 s in all; the minutes roll along with it.
+    const DURATION = 5200;
     const minutes = Number(input.value) || 0;
     const at = (offset, delay) => [(minutes + offset + 60) % 60, delay];
-    const restore = reducedMotion.matches ? () => {} : previewDial(input, [at(1, 450), at(2, 720), at(1, 1180), at(0, 1450)]);
+    const restore = reducedMotion.matches ? () => {} : previewDial(input, [
+        at(1, 750), at(2, 1100), at(1, 1650), at(0, 2000),
+        at(1, 3050), at(2, 3400), at(1, 3950), at(0, 4300)
+    ]);
     const animations = [];
-    const timing = (duration, extra = {}) => ({ duration, fill: 'both', easing: 'cubic-bezier(.22, 1, .36, 1)', ...extra });
+    const timing = (duration, extra = {}) => ({ duration, fill: 'both', easing: 'ease-in-out', ...extra });
+    const fade = [
+        { opacity: 0, offset: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.93 }, { opacity: 0, offset: 1 }
+    ];
 
     if (reducedMotion.matches) {
-        animations.push(hint.animate([{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], timing(2400)));
+        animations.push(hint.animate(fade, timing(3500)));
     } else if (mode === 'touch') {
-        // Appear, push up (minutes go up), pull down (back), fade.
         animations.push(hint.animate([
-            { opacity: 0, transform: 'translateY(.75rem) scale(.9)' },
-            { opacity: 1, transform: 'translateY(0) scale(1)', offset: 0.14 },
-            { opacity: 1, transform: 'translateY(0) scale(.94)', offset: 0.2 },
-            { opacity: 1, transform: 'translateY(-2.25rem) scale(.94)', offset: 0.42 },
-            { opacity: 1, transform: 'translateY(.5rem) scale(.94)', offset: 0.66 },
-            { opacity: 1, transform: 'translateY(0) scale(1)', offset: 0.76 },
-            { opacity: 0, transform: 'translateY(.25rem) scale(.96)' }
-        ], timing(2500, { easing: 'ease-in-out' })));
+            { offset: 0, opacity: 0, transform: 'translateY(1rem) scale(.85)' },
+            { offset: 0.06, opacity: 1, transform: 'translateY(0) scale(1)' },
+            { offset: 0.1, transform: 'translateY(0) scale(.9)' },      // press
+            { offset: 0.26, transform: 'translateY(-2.75rem) scale(.9)' }, // push up
+            { offset: 0.42, transform: 'translateY(.75rem) scale(.9)' },   // pull down
+            { offset: 0.5, transform: 'translateY(0) scale(1)' },          // lift
+            { offset: 0.54, transform: 'translateY(0) scale(.9)' },
+            { offset: 0.7, transform: 'translateY(-2.75rem) scale(.9)' },
+            { offset: 0.86, transform: 'translateY(.75rem) scale(.9)' },
+            { offset: 0.93, opacity: 1, transform: 'translateY(0) scale(1)' },
+            { offset: 1, opacity: 0, transform: 'translateY(.25rem) scale(.96)' }
+        ], timing(DURATION)));
+        // A ripple where the fingertip touches, at each press.
+        const press = (offset) => [
+            { offset, opacity: 0, transform: 'translate(-50%, -50%) scale(.3)' },
+            { offset: offset + 0.02, opacity: .55, transform: 'translate(-50%, -50%) scale(.8)' },
+            { offset: offset + 0.12, opacity: 0, transform: 'translate(-50%, -50%) scale(2.2)' }
+        ];
+        animations.push(hint.querySelector('.dial-hint-touch').animate([
+            { offset: 0, opacity: 0, transform: 'translate(-50%, -50%) scale(.3)' },
+            ...press(0.08), ...press(0.52),
+            { offset: 1, opacity: 0, transform: 'translate(-50%, -50%) scale(.3)' }
+        ], timing(DURATION, { easing: 'ease-out' })));
     } else {
         animations.push(hint.animate([
-            { opacity: 0, transform: 'translateY(.5rem)' },
-            { opacity: 1, transform: 'none', offset: 0.12 },
-            { opacity: 1, transform: 'none', offset: 0.85 },
-            { opacity: 0, transform: 'translateY(.25rem)' }
-        ], timing(2500, { easing: 'ease-in-out' })));
-        const wheel = hint.querySelector('.dial-hint-wheel');
-        animations.push(wheel.animate([
-            { transform: 'translateY(0)', offset: 0.16 },
-            { transform: 'translateY(-5px)', offset: 0.28 },
-            { transform: 'translateY(0)', offset: 0.36 },
-            { transform: 'translateY(-5px)', offset: 0.44 },
-            { transform: 'translateY(0)', offset: 0.5 },
-            { transform: 'translateY(5px)', offset: 0.6 },
-            { transform: 'translateY(0)', offset: 0.68 }
-        ], timing(2500, { easing: 'linear' })));
+            { offset: 0, opacity: 0, transform: 'translateY(.75rem)' },
+            { offset: 0.06, opacity: 1, transform: 'none' },
+            { offset: 0.93, opacity: 1, transform: 'none' },
+            { offset: 1, opacity: 0, transform: 'translateY(.25rem)' }
+        ], timing(DURATION)));
+        // The wheel rolls up twice then down twice, twice over, matching the minutes.
+        const roll = start => [
+            { offset: start, transform: 'translateY(0)' },
+            { offset: start + 0.04, transform: 'translateY(-6px)' },
+            { offset: start + 0.08, transform: 'translateY(0)' },
+            { offset: start + 0.11, transform: 'translateY(-6px)' },
+            { offset: start + 0.15, transform: 'translateY(0)' },
+            { offset: start + 0.2, transform: 'translateY(6px)' },
+            { offset: start + 0.24, transform: 'translateY(0)' },
+            { offset: start + 0.27, transform: 'translateY(6px)' },
+            { offset: start + 0.31, transform: 'translateY(0)' }
+        ];
+        animations.push(hint.querySelector('.dial-hint-wheel').animate([
+            { offset: 0, transform: 'translateY(0)' }, ...roll(0.1), ...roll(0.54), { offset: 1, transform: 'translateY(0)' }
+        ], timing(DURATION, { easing: 'linear' })));
     }
+    animations.push(ring.animate([
+        { offset: 0, opacity: 0, transform: 'scale(.96)' },
+        { offset: 0.08, opacity: 1, transform: 'scale(1)' },
+        { offset: 0.3, opacity: .45 },
+        { offset: 0.52, opacity: 1 },
+        { offset: 0.74, opacity: .45 },
+        { offset: 0.9, opacity: 1, transform: 'scale(1)' },
+        { offset: 1, opacity: 0, transform: 'scale(1.02)' }
+    ], timing(reducedMotion.matches ? 3500 : DURATION)));
     animations.push(caption.animate([
-        { opacity: 0, transform: 'translate(-50%, .375rem)' },
-        { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.12 },
-        { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.86 },
-        { opacity: 0, transform: 'translate(-50%, -.25rem)' }
-    ], timing(2600, { easing: 'ease-in-out' })));
+        { offset: 0, opacity: 0, transform: 'translate(-50%, .5rem)' },
+        { offset: 0.06, opacity: 1, transform: 'translate(-50%, 0)' },
+        { offset: 0.94, opacity: 1, transform: 'translate(-50%, 0)' },
+        { offset: 1, opacity: 0, transform: 'translate(-50%, -.25rem)' }
+    ], timing(reducedMotion.matches ? 3500 : DURATION + 100)));
 
     let done = false;
     const finish = () => {
@@ -126,6 +166,7 @@ export function playDialHint({ force = false } = {}) {
         removeEventListener('keydown', interrupt, true);
         removeEventListener('wheel', interrupt, true);
         hint.remove();
+        ring.remove();
         caption.remove();
         active = null;
     };
@@ -133,7 +174,7 @@ export function playDialHint({ force = false } = {}) {
     function interrupt() {
         restore();
         animations.forEach(animation => animation.pause());
-        Promise.all([hint, caption].map(element =>
+        Promise.all([hint, ring, caption].map(element =>
             element.animate([{ opacity: getComputedStyle(element).opacity }, { opacity: 0 }], { duration: 140, fill: 'forwards' }).finished
         )).finally(finish);
     }
@@ -145,7 +186,7 @@ export function playDialHint({ force = false } = {}) {
     return true;
 }
 
-// Offer the hint a moment after the create screen settles, unless you are already busy.
+// Offer the hint almost right away on the create screen, unless you are already busy.
 let pending;
 export function scheduleDialHint() {
     clearTimeout(pending);
@@ -157,7 +198,7 @@ export function scheduleDialHint() {
             return;
         }
         playDialHint();
-    }, 2600);
+    }, 700);
 }
 
 export function cancelDialHint() {
