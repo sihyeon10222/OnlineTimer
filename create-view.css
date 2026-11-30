@@ -447,9 +447,9 @@
     position: absolute;
     z-index: 2;
     /* Lower-right edge of the minutes, clear of the digits. */
-    inset-block-start: calc(var(--dial-size) * .72);
-    inset-inline-end: -4%;
-    inline-size: clamp(2.25rem, 9cqi, 3.25rem);
+    inset-block-start: calc(var(--dial-size) * .7);
+    inset-inline-end: -8%;
+    inline-size: clamp(3rem, 12cqi, 4.5rem);
     color: var(--text);
     pointer-events: none;
 }
@@ -465,13 +465,43 @@
     stroke: var(--bg);
     stroke-width: 2.5;
     stroke-linejoin: round;
-    filter: drop-shadow(0 4px 10px rgb(0 0 0 / .18));
+    filter: drop-shadow(0 6px 14px rgb(0 0 0 / .28));
+}
+
+/* Ripple under the fingertip at each press. */
+.dial-hint-touch {
+    position: absolute;
+    inset-block-start: 8%;
+    inset-inline-start: 48%;
+    inline-size: 70%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--text) 35%, transparent);
+    opacity: 0;
+}
+
+.dial-hint--mouse .dial-hint-touch {
+    display: none;
+}
+
+/* Pulsing ring around the minutes while the hint plays. */
+.dial-hint-ring {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: calc(var(--dial-size) * -.08);
+    inset-inline: calc(var(--dial-size) * .06);
+    block-size: calc(var(--dial-size) * 1.28);
+    border-radius: calc(var(--dial-size) * .22);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 55%, transparent),
+        0 0 0 calc(var(--dial-size) * .08) color-mix(in srgb, var(--text) 8%, transparent);
+    pointer-events: none;
 }
 
 .dial-hint--mouse {
-    inset-block-start: calc(var(--dial-size) * .18);
-    inset-inline-end: -1%;
-    inline-size: clamp(1.5rem, 6cqi, 2.25rem);
+    inset-block-start: calc(var(--dial-size) * .14);
+    inset-inline-end: -6%;
+    inline-size: clamp(2.25rem, 8cqi, 3rem);
+    filter: drop-shadow(0 6px 14px rgb(0 0 0 / .2));
 }
 
 .dial-hint--mouse rect {
@@ -489,14 +519,14 @@
 .dial-hint-caption {
     position: absolute;
     z-index: 2;
-    inset-block-end: calc(100% - .125rem);
+    inset-block-end: calc(100% + .25rem);
     inset-inline-start: 50%;
-    padding: .375rem .875rem;
+    padding: .5rem 1rem;
     border-radius: 999px;
     background: var(--text);
     color: var(--bg);
-    font-size: .75rem;
-    font-weight: 500;
+    font-size: .875rem;
+    font-weight: 600;
     line-height: 1.3;
     white-space: nowrap;
     box-shadow: var(--shadow-menu);
