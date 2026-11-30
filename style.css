@@ -653,7 +653,9 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button {
     gap: 2px;
 }
 
-.menu-group + .menu-group {
+/* A divider only between groups that are actually shown: a hidden first group must not
+   leave its divider at the top of the menu. */
+.menu-group:has(> :not(.hidden)) ~ .menu-group:has(> :not(.hidden)) {
     margin-block-start: .375rem;
     padding-block-start: .375rem;
     border-block-start: 1px solid var(--line);

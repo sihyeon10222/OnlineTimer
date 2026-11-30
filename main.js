@@ -423,6 +423,10 @@ async function refreshConnection(current) {
         current.online = Boolean(timer) && navigator.onLine;
         current.connectedOnce = true;
         prepareShare(current);
+        if (pinAfterCreate && pinAfterCreate === current.roomId && current.allowed) {
+            pinAfterCreate = null;
+            queueMicrotask(openPinDialog);
+        }
         acceptSnapshot(current, timer);
     } catch (error) {
         if (!active()) return;
@@ -485,7 +489,9 @@ function render() {
     setActionLabel('share-btn', 'share-label', '공유하기');
     // Only the creator (private key) sets the passcode; viewers trade it for control.
     const owner = Boolean(timer && current.isLive && current.allowed && ACCESS_KEY.test(current.key ?? ''));
-    show('pin-btn', owner);
+    // A timer kept only on this device can get a passcode too: it moves to the server first.
+    const movable = Boolean(timer && !current.isLive && settingsFromLegacy(timer, Date.now()));
+    show('pin-btn', owner || movable);
     setText(el('pin-label'), timer?.hasPin ? '조작 암호 변경' : '조작 암호 설정');
     show('unlock-btn', Boolean(timer && current.isLive && timer.hasPin && !current.allowed && current.online));
     show('alarm-btn', Boolean(timer && isCountdown(timer)));
@@ -1237,13 +1243,23 @@ el('unlock-form').onsubmit = async event => {
     }
 };
 
-el('pin-btn').onclick = () => {
+function openPinDialog() {
     el('new-pin').value = '';
     setText(el('pin-feedback'), '');
     setText(el('pin-title'), session?.timer?.hasPin ? '조작 암호 변경' : '조작 암호 설정');
     show('clear-pin-btn', Boolean(session?.timer?.hasPin));
     focusOpener('pin-btn');
     el('pin-dialog').showModal();
+}
+
+// For a timer kept only on this device: create it on the server, then ask for the passcode.
+let pinAfterCreate = null;
+el('pin-btn').onclick = async () => {
+    const current = session;
+    if (!current?.timer) return;
+    if (current.isLive) return openPinDialog();
+    const settings = settingsFromLegacy(current.timer, Date.now());
+    if (settings) pinAfterCreate = await create(settings, el('timer-feedback'), current) ?? null;
 };
 el('cancel-pin-btn').onclick = () => el('pin-dialog').close();
 
