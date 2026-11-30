@@ -1,53 +1,37 @@
-#landing-view {
-    padding-block-start: clamp(1rem, 3vw, 2rem);
-}
-
-.landing-grid {
+/* Create screen: one centred column, the time itself is the input. */
+.landing {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    gap: clamp(1.25rem, 4vw, 3rem);
+    justify-items: center;
+    gap: clamp(2.5rem, 7vw, 4.5rem);
+    padding-block-start: clamp(.5rem, 4vh, 3rem);
 }
 
-@media (min-width: 48rem) {
-    .landing-grid {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
-}
-
-.timer-list-empty,
-.timer-list-type {
-    color: var(--muted);
-}
-
-.create-card,
-.timer-list-section {
+.create {
     display: grid;
-    align-content: start;
-    gap: clamp(.875rem, 2vw, 1.25rem);
+    justify-items: center;
+    gap: clamp(1rem, 2.5vw, 1.5rem);
+    inline-size: min(100%, var(--page-width));
     min-inline-size: 0;
-    padding: clamp(1rem, 2.6vw, 1.75rem);
+    text-align: center;
 }
 
-.create-card h1,
-.timer-list-section h2 {
-    font-size: clamp(1.25rem, 2.25vw, 1.625rem);
-    font-weight: 700;
-    line-height: 1.25;
-    letter-spacing: -.035em;
+/* The heading stays for screen readers and focus, but is not shown. */
+.create-title {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
-.timer-type-selector .icon {
-    inline-size: 1.125rem;
-    block-size: 1.125rem;
-}
-
-.create-settings {
-    display: grid;
-    gap: 0.875rem;
+.timer-type-selector {
+    inline-size: min(100%, 14rem);
 }
 
 .create-options {
+    container-type: inline-size;
+    inline-size: 100%;
     min-inline-size: 0;
     position: relative;
 }
@@ -62,85 +46,159 @@
 }
 
 @keyframes option-entry {
-    from { opacity: 0; transform: translateY(-.25rem); }
-    to { opacity: 1; transform: none; }
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.create-settings {
+    display: grid;
+    justify-items: center;
+    gap: clamp(1.25rem, 3vw, 2rem);
+    min-inline-size: 0;
 }
 
 .create-mode-selector {
-    --segment-padding: 0rem;
-    --segment-gap: .5rem;
+    inline-size: min(100%, 17rem);
+}
 
+.dial-field {
+    justify-items: center;
+    gap: clamp(.75rem, 2vw, 1.25rem);
+    inline-size: 100%;
+}
+
+/* The dial: hours, minutes and seconds typed straight into large digits. */
+.dial {
+    --dial-size: min(8.5rem, 23cqi);
+
+    container-type: inline-size;
+    gap: 0;
+    inline-size: 100%;
+}
+
+.dial .number-field {
+    position: relative;
+    gap: .125rem;
+}
+
+.dial .number-field input {
+    block-size: 1.12em;
+    min-block-size: 0;
+    padding: 0;
     border: 0;
-    border-block-end: 1px solid var(--border);
-    border-radius: 0;
+    border-radius: .5rem;
+    background: transparent;
+    color: var(--text);
+    font-size: var(--dial-size);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -.02em;
+}
+
+.dial .number-field input:focus {
     background: transparent;
 }
 
-.create-mode-selector::before {
-    inset-block: auto -1px;
-    block-size: 2px;
-    border: 0;
-    border-radius: 2px;
-    background: var(--accent);
-    box-shadow: none;
+.dial .number-field:not(:last-child)::after {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    block-size: 1.12em;
+    color: var(--faint);
+    font-family: var(--font-digits);
+    font-size: var(--dial-size);
+    font-stretch: var(--digits-stretch);
+    font-weight: 500;
+    line-height: 1.04;
+    transform: translateX(50%);
+    pointer-events: none;
+    content: ":";
 }
 
-#create-form .preset-btn[aria-pressed="true"] {
-    color: var(--accent-text);
-    border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
-    background: var(--accent-soft);
-    box-shadow: none;
+/* Stopwatches start from zero; the preview shows what will be on screen. */
+.dial--preview {
+    color: var(--faint);
+    font-family: var(--font-digits);
+    font-size: min(8.5rem, 21cqi);
+    font-stretch: var(--digits-stretch);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.02em;
+    line-height: 1.12;
+}
+
+.create-settings:has(#sw-target-input-group:not(.hidden)) .dial--preview {
+    display: none;
 }
 
 .presets {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--control-size)), 1fr));
-    gap: clamp(0.25rem, 1.3vw, 0.5rem);
-    margin-block-start: 0.2rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .25rem;
 }
 
-.presets .preset-btn {
-    min-inline-size: 0;
-    padding-inline: 0.2rem;
+.preset-btn {
+    padding-inline: .875rem;
+    color: var(--muted);
     white-space: nowrap;
 }
 
-.optional-label {
-    font-size: 0.85em;
-    font-weight: 400;
-    color: var(--muted);
+.preset-btn[aria-pressed="true"] {
+    background: var(--fill);
+    color: var(--text);
+}
+
+#target-input-group, #sw-target-input-group {
+    inline-size: min(100%, 26rem);
+    text-align: start;
+}
+
+.name-field {
+    inline-size: min(100%, 20rem);
+}
+
+.name-field input {
+    border-radius: 0;
+    border-block-end-color: var(--line);
+    background: transparent;
+    text-align: center;
+}
+
+.name-field input:focus {
+    border-color: transparent transparent var(--text);
+    background: transparent;
 }
 
 .create-action {
     display: grid;
+    inline-size: min(100%, 20rem);
 }
 
 .create-action .feedback:not(:empty) {
-    margin-block-end: 0.75rem;
+    margin-block-end: .75rem;
+    color: var(--danger);
 }
 
-.create-action .primary-btn {
-    min-block-size: 3rem;
-}
-
-.timer-list-section {
+/* Saved timers: a quiet list below, folded with one toggle. */
+.saved {
     position: relative;
-    gap: .375rem;
-    padding-inline: .25rem;
+    display: grid;
+    gap: .25rem;
+    inline-size: min(100%, var(--page-width));
+    min-inline-size: 0;
 }
 
-@media (min-width: 48rem) {
-    .timer-list-section {
-        padding-inline: 0;
-    }
+.saved h2 {
+    font-size: 1rem;
+    font-weight: 600;
 }
 
 .saved-toggle {
     justify-content: space-between;
     inline-size: 100%;
-    padding: 0 .375rem 0 0;
-    border: 0;
-    background: transparent;
+    padding-inline: 0 .5rem;
+    border-radius: .5rem;
     font: inherit;
     text-align: start;
 }
@@ -154,12 +212,6 @@
 
 .saved-toggle[aria-expanded="true"] .icon {
     transform: rotate(90deg);
-}
-
-@media (hover: hover) {
-    .saved-toggle:hover {
-        color: var(--accent-text);
-    }
 }
 
 .saved-panel {
@@ -180,10 +232,9 @@
 }
 
 .timer-list-empty {
-    padding: .875rem 0;
-    border-block: 1px solid var(--border);
-    font-size: .875rem;
-    line-height: 1.55;
+    padding: .75rem 0;
+    color: var(--muted);
+    font-size: .9375rem;
 }
 
 .timer-list-container {
@@ -191,7 +242,6 @@
     align-content: start;
     margin: 0;
     padding: 0;
-    border-block-start: 1px solid var(--border);
     list-style: none;
 }
 
@@ -200,9 +250,8 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: .25rem;
-    padding-block: .25rem;
-    border-block-end: 1px solid var(--border);
-    background: var(--page-bg);
+    border-block-start: 1px solid var(--line);
+    background: var(--bg);
 }
 
 .timer-list-item[aria-hidden="true"] {
@@ -212,61 +261,45 @@
 }
 
 .timer-list-info {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 0.625rem;
+    display: block;
     min-inline-size: 0;
     min-block-size: 2.75rem;
-    padding: .5rem .25rem;
-    border-radius: var(--radius-control);
+    padding: .75rem 0;
     color: var(--text);
     text-decoration: none;
-    transition: background-color var(--motion-hover) var(--ease-out), color var(--motion-hover) var(--ease-out);
 }
 
 @media (hover: hover) {
-    .timer-list-info:hover {
-        background: var(--surface-hover);
-        color: var(--accent-text);
+    .timer-list-info:hover .timer-list-name {
+        text-decoration: underline;
+        text-underline-offset: .2em;
     }
 }
 
 .saved-item-icon {
-    display: grid;
-    place-items: center;
-    inline-size: 1.875rem;
-    block-size: 1.875rem;
-    border-radius: var(--radius-control);
-    color: var(--accent-text);
-    background: var(--accent-soft);
-}
-
-.saved-item-icon .icon {
-    inline-size: 1rem;
-    block-size: 1rem;
+    display: none;
 }
 
 .saved-item-details {
     display: grid;
-    gap: 0.2rem;
+    gap: .125rem;
     min-inline-size: 0;
     overflow-wrap: anywhere;
 }
 
 .timer-list-name {
-    font-weight: 650;
+    font-weight: 500;
     line-height: 1.4;
 }
 
 .timer-list-type,
 .timer-list-time {
-    font-size: 0.8125rem;
+    color: var(--muted);
+    font-size: .8125rem;
     line-height: 1.45;
 }
 
 .timer-list-time {
-    color: var(--text);
     font-variant-numeric: tabular-nums;
 }
 
@@ -281,10 +314,8 @@
 .timer-list-item .timer-list-btn {
     inline-size: 2.75rem;
     min-block-size: 2.75rem;
-    padding-inline: 0.25rem;
-    border-color: transparent;
-    background: transparent;
-    color: var(--muted);
+    padding-inline: .25rem;
+    color: var(--faint);
 }
 
 @media (hover: hover) {
@@ -297,10 +328,93 @@
 .timer-list-item .timer-list-btn.confirming {
     color: var(--danger);
     background: var(--danger-soft);
-    font-size: 0.75rem;
+    font-size: .75rem;
 }
 
 .timer-list-btn:not(.confirming) .delete-confirm-label,
 .timer-list-btn.confirming .icon {
     display: none;
+}
+
+/* The create screen arrives once: tabs, then the dial, then the button. */
+@keyframes create-rise {
+    from { opacity: 0; transform: translateY(.75rem); }
+    to { opacity: 1; transform: none; }
+}
+
+#landing-view:not([inert]) .create > * {
+    animation: create-rise 520ms var(--ease-out) both;
+}
+
+#landing-view:not([inert]) .create > :nth-child(2) { animation-delay: 40ms; }
+#landing-view:not([inert]) .create > :nth-child(3) { animation-delay: 80ms; }
+#landing-view:not([inert]) .create > :nth-child(4) { animation-delay: 140ms; }
+#landing-view:not([inert]) .create > :nth-child(5) { animation-delay: 180ms; }
+
+/* Digits are rolled by script; keep their overflow visible while they move. */
+.dial .number-field {
+    overflow: visible;
+}
+
+/* Control passcode: same underline as the name; the hint appears once you use it. */
+.pin-field {
+    margin-block-start: -.5rem;
+}
+
+.pin-input {
+    letter-spacing: .08em;
+}
+
+.pin-input::placeholder {
+    letter-spacing: 0;
+}
+
+.field-hint {
+    color: var(--muted);
+    font-size: .8125rem;
+    line-height: 1.5;
+}
+
+.pin-field:not(:focus-within):not(:has(input:not(:placeholder-shown))) .field-hint {
+    display: none;
+}
+
+/* Dial reels sit exactly over the inputs; the input text shows only while you type. */
+.dial .number-field input:not(:focus) {
+    color: transparent;
+    caret-color: var(--text);
+}
+
+.dial-reels {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    block-size: 1.12em;
+    color: var(--text);
+    font-family: var(--font-digits);
+    font-size: var(--dial-size);
+    font-stretch: var(--digits-stretch);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    letter-spacing: -.02em;
+    line-height: 1;
+    pointer-events: none;
+    transition: opacity var(--motion-micro) var(--ease-out);
+}
+
+.dial input:focus + .dial-reels {
+    opacity: 0;
+}
+
+/* Reset sits with the presets, set apart as a quieter action. */
+.preset-reset {
+    gap: .375rem;
+    color: var(--faint);
+}
+
+.preset-reset .icon {
+    inline-size: 1rem;
+    block-size: 1rem;
 }

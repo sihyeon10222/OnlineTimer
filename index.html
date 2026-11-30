@@ -4,10 +4,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
     <title>Online Timer | 웹 타이머</title>
 
-    <meta name="title" content="Online Timer | 웹 타이머">
-    <meta name="description" content="간편한 웹 타이머. 카운트다운, 스톱워치 기능을 지원하며 링크로 공유할 수 있습니다.">
+    <meta name="description" content="카운트다운과 스톱워치를 링크 하나로 여러 기기에서 실시간으로 함께 봅니다.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Online Timer">
+    <meta property="og:locale" content="ko_KR">
+    <meta property="og:title" content="Online Timer | 웹 타이머">
+    <meta property="og:description" content="카운트다운과 스톱워치를 링크 하나로 여러 기기에서 실시간으로 함께 봅니다.">
+    <meta property="og:image" content="https://timeronlineshare.vercel.app/api/og">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
 
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/create-view.css">
@@ -34,14 +44,15 @@
         <symbol id="icon-rotate" viewBox="0 0 24 24"><path d="M4 5v6h6m-6 0 2.8-3A7.5 7.5 0 1 1 5 16"/></symbol>
         <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 11h16"/></symbol>
         <symbol id="icon-chevron-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+        <symbol id="icon-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="icon-share" viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 8 12 3.5 16.5 8M6 12.5v6a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6"/></symbol>
+        <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
+        <symbol id="icon-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/></symbol>
         <symbol id="icon-clipboard" viewBox="0 0 24 24"><path d="M9 5H6a2 2 0 0 0-2 2v13h13a2 2 0 0 0 2-2v-2M9 9v6h11V4h-7a4 4 0 0 0-4 4Z"/></symbol>
     </svg>
     <div id="app">
         <header class="site-header">
-            <a class="brand" href="#" aria-label="Online Timer 홈">
-                <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#icon-timer"/></svg></span>
-                <span>Online Timer</span>
-            </a>
+            <a class="brand" href="#" aria-label="Online Timer 홈">Online Timer</a>
             <button id="theme-toggle" class="icon-btn" type="button" aria-label="어두운 테마" aria-pressed="false" data-tooltip="테마 전환">
                 <svg id="theme-icon-sun" class="icon" aria-hidden="true"><use href="#icon-sun"/></svg>
                 <svg id="theme-icon-moon" class="icon" aria-hidden="true"><use href="#icon-moon"/></svg>
@@ -49,238 +60,254 @@
         </header>
 
         <!-- Landing View -->
-        <main id="landing-view" class="view" aria-labelledby="create-title" inert>
-            <div class="landing-grid">
-                <form id="create-form" class="card create-card" novalidate aria-labelledby="create-title">
-                    <h1 id="create-title" tabindex="-1">새 타이머 만들기</h1>
-                    <div class="segmented timer-type-selector" role="group" aria-label="타이머 유형">
-                        <button type="button" id="type-countdown" aria-pressed="true">
-                            <svg class="icon" aria-hidden="true"><use href="#icon-timer"/></svg>
-                            타이머
-                        </button>
-                        <button type="button" id="type-stopwatch" aria-pressed="false">
-                            <svg class="icon" aria-hidden="true"><use href="#icon-stopwatch"/></svg>
-                            스톱워치
-                        </button>
-                    </div>
+        <main id="landing-view" class="view landing" aria-labelledby="create-title" inert>
+            <form id="create-form" class="create" novalidate aria-labelledby="create-title">
+                <h1 id="create-title" class="create-title" tabindex="-1">새 타이머 만들기</h1>
+                <div class="segmented tabs timer-type-selector" role="group" aria-label="타이머 유형">
+                    <button type="button" id="type-countdown" aria-pressed="true">타이머</button>
+                    <button type="button" id="type-stopwatch" aria-pressed="false">스톱워치</button>
+                </div>
 
-                    <div id="create-options" class="create-options">
-                        <div id="countdown-settings" class="create-settings">
-                            <div class="segmented create-mode-selector" role="group" aria-label="카운트다운 방식">
-                                <button type="button" id="mode-duration" aria-pressed="true">시간 설정</button>
-                                <button type="button" id="mode-target" aria-pressed="false">종료 시점 설정</button>
+                <div id="create-options" class="create-options">
+                    <div id="countdown-settings" class="create-settings">
+                        <div class="segmented pills create-mode-selector" role="group" aria-label="카운트다운 방식">
+                            <button type="button" id="mode-duration" aria-pressed="true">시간 설정</button>
+                            <button type="button" id="mode-target" aria-pressed="false">종료 시점 설정</button>
+                        </div>
+
+                        <div id="duration-input-group" class="field dial-field">
+                            <div class="visually-hidden" id="duration-label">카운트다운 시간</div>
+                            <div class="time-inputs dial" role="group" aria-labelledby="duration-label">
+                                <label class="number-field">
+                                    <input type="number" id="countdown-hours" value="00" min="0" max="99" inputmode="numeric">
+                                    <span>시</span>
+                                </label>
+                                <label class="number-field">
+                                    <input type="number" id="countdown-minutes" value="10" min="0" max="59" inputmode="numeric">
+                                    <span>분</span>
+                                </label>
+                                <label class="number-field">
+                                    <input type="number" id="countdown-seconds" value="00" min="0" max="59" inputmode="numeric">
+                                    <span>초</span>
+                                </label>
                             </div>
+                            <div class="presets" role="group" aria-label="시간 더하기">
+                                <button type="button" class="preset-btn" data-minutes="1" aria-label="1분 더하기">+1분</button>
+                                <button type="button" class="preset-btn" data-minutes="5" aria-label="5분 더하기">+5분</button>
+                                <button type="button" class="preset-btn" data-minutes="10" aria-label="10분 더하기">+10분</button>
+                                <button type="button" class="preset-btn" data-minutes="30" aria-label="30분 더하기">+30분</button>
+                                <button type="button" class="preset-btn" data-minutes="60" aria-label="1시간 더하기">+1시간</button>
+                                <button type="button" class="preset-btn preset-reset" id="duration-reset">
+                                    <svg class="icon" aria-hidden="true"><use href="#icon-rotate"/></svg>
+                                    초기화
+                                </button>
+                            </div>
+                        </div>
 
-                            <div id="duration-input-group" class="field">
-                                <div class="field-label" id="duration-label">카운트다운 시간</div>
-                                <div class="time-inputs" role="group" aria-labelledby="duration-label">
+                        <div id="target-input-group" class="field hidden">
+                            <div class="field-label" id="deadline-label">종료 날짜 및 시간</div>
+                            <div class="datetime-fields" role="group" aria-labelledby="deadline-label">
+                                <input type="date" id="target-date" data-calendar aria-label="날짜">
+                                <div class="time-inputs time-inputs--date">
+                                    <div class="number-field">
+                                    <button type="button" id="target-ampm" class="ampm-toggle" value="AM" aria-label="오전·오후 전환, 현재 오전">
+                                        <span>오전</span><span>오후</span>
+                                    </button>
+                                    <span aria-hidden="true">구분</span>
+                                </div>
                                     <label class="number-field">
-                                        <input type="number" id="countdown-hours" value="0" min="0" max="99" inputmode="numeric">
+                                        <input type="number" id="target-hour" min="0" max="23" inputmode="numeric">
                                         <span>시</span>
                                     </label>
                                     <label class="number-field">
-                                        <input type="number" id="countdown-minutes" value="10" min="0" max="59" inputmode="numeric">
+                                        <input type="number" id="target-minute" min="0" max="59" inputmode="numeric">
                                         <span>분</span>
                                     </label>
                                     <label class="number-field">
-                                        <input type="number" id="countdown-seconds" value="0" min="0" max="59" inputmode="numeric">
+                                        <input type="number" id="target-second" min="0" max="59" value="00" inputmode="numeric">
                                         <span>초</span>
                                     </label>
                                 </div>
-                                <div class="presets" role="group" aria-label="빠른 시간 설정">
-                                    <button type="button" class="secondary-btn preset-btn" data-minutes="1" aria-pressed="false">1분</button>
-                                    <button type="button" class="secondary-btn preset-btn" data-minutes="5" aria-pressed="false">5분</button>
-                                    <button type="button" class="secondary-btn preset-btn" data-minutes="10" aria-pressed="true">10분</button>
-                                    <button type="button" class="secondary-btn preset-btn" data-minutes="25" aria-pressed="false">25분</button>
-                                </div>
-                            </div>
-
-                            <div id="target-input-group" class="field hidden">
-                                <div class="field-label" id="deadline-label">종료 날짜 및 시간</div>
-                                <div class="datetime-fields" role="group" aria-labelledby="deadline-label">
-                                    <input type="date" id="target-date" aria-label="날짜">
-                                    <div class="time-inputs time-inputs--date">
-                                        <label class="number-field">
-                                            <select id="target-ampm" aria-label="오전 또는 오후">
-                                                <option value="AM">오전</option>
-                                                <option value="PM">오후</option>
-                                            </select>
-                                            <span>구분</span>
-                                        </label>
-                                        <label class="number-field">
-                                            <input type="number" id="target-hour" min="1" max="12" inputmode="numeric">
-                                            <span>시</span>
-                                        </label>
-                                        <label class="number-field">
-                                            <input type="number" id="target-minute" min="0" max="59" inputmode="numeric">
-                                            <span>분</span>
-                                        </label>
-                                        <label class="number-field">
-                                            <input type="number" id="target-second" min="0" max="59" value="00" inputmode="numeric">
-                                            <span>초</span>
-                                        </label>
-                                    </div>
-                                </div>
                             </div>
                         </div>
+                    </div>
 
-                        <div id="stopwatch-settings" class="create-settings hidden">
-                            <div class="segmented create-mode-selector" id="stopwatch-mode-selector" role="group" aria-label="스톱워치 시작 방식">
-                                <button type="button" id="sw-mode-immediate" aria-pressed="true">바로 시작</button>
-                                <button type="button" id="sw-mode-target" aria-pressed="false">시작 시점 설정</button>
-                            </div>
+                    <div id="stopwatch-settings" class="create-settings hidden">
+                        <div class="segmented pills create-mode-selector" id="stopwatch-mode-selector" role="group" aria-label="스톱워치 시작 방식">
+                            <button type="button" id="sw-mode-immediate" aria-pressed="true">바로 시작</button>
+                            <button type="button" id="sw-mode-target" aria-pressed="false">시작 시점 설정</button>
+                        </div>
+                        <div class="dial dial--preview" aria-hidden="true">00:00:00</div>
 
-                            <div id="sw-target-input-group" class="field hidden">
-                                <div class="field-label" id="scheduled-label">시작 날짜 및 시간</div>
-                                <div class="datetime-fields" role="group" aria-labelledby="scheduled-label">
-                                    <input type="date" id="sw-target-date" aria-label="날짜">
-                                    <div class="time-inputs time-inputs--date">
-                                        <label class="number-field">
-                                            <select id="sw-target-ampm" aria-label="오전 또는 오후">
-                                                <option value="AM">오전</option>
-                                                <option value="PM">오후</option>
-                                            </select>
-                                            <span>구분</span>
-                                        </label>
-                                        <label class="number-field">
-                                            <input type="number" id="sw-target-hour" min="1" max="12" inputmode="numeric">
-                                            <span>시</span>
-                                        </label>
-                                        <label class="number-field">
-                                            <input type="number" id="sw-target-minute" min="0" max="59" inputmode="numeric">
-                                            <span>분</span>
-                                        </label>
-                                        <label class="number-field">
-                                            <input type="number" id="sw-target-second" min="0" max="59" value="00" inputmode="numeric">
-                                            <span>초</span>
-                                        </label>
-                                    </div>
+                        <div id="sw-target-input-group" class="field hidden">
+                            <div class="field-label" id="scheduled-label">시작 날짜 및 시간</div>
+                            <div class="datetime-fields" role="group" aria-labelledby="scheduled-label">
+                                <input type="date" id="sw-target-date" data-calendar aria-label="날짜">
+                                <div class="time-inputs time-inputs--date">
+                                    <div class="number-field">
+                                    <button type="button" id="sw-target-ampm" class="ampm-toggle" value="AM" aria-label="오전·오후 전환, 현재 오전">
+                                        <span>오전</span><span>오후</span>
+                                    </button>
+                                    <span aria-hidden="true">구분</span>
+                                </div>
+                                    <label class="number-field">
+                                        <input type="number" id="sw-target-hour" min="0" max="23" inputmode="numeric">
+                                        <span>시</span>
+                                    </label>
+                                    <label class="number-field">
+                                        <input type="number" id="sw-target-minute" min="0" max="59" inputmode="numeric">
+                                        <span>분</span>
+                                    </label>
+                                    <label class="number-field">
+                                        <input type="number" id="sw-target-second" min="0" max="59" value="00" inputmode="numeric">
+                                        <span>초</span>
+                                    </label>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <div class="field">
-                        <label for="timer-name-input">이름 <span class="optional-label">(선택)</span></label>
-                        <input type="text" id="timer-name-input" placeholder="타이머 이름을 입력하세요" maxlength="30">
-                    </div>
+                </div>
 
-                    <div class="create-action">
-                        <p id="create-status" class="feedback" role="status"></p>
-                        <button id="create-btn" type="submit" class="primary-btn">
-                            <svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>
-                            <span id="create-button-label">타이머 생성하기</span>
+                <div class="field name-field">
+                    <label class="visually-hidden" for="timer-name-input">이름 (선택)</label>
+                    <input type="text" id="timer-name-input" placeholder="이름 (선택)" maxlength="30">
+                </div>
+
+                <div class="field name-field pin-field">
+                    <label class="visually-hidden" for="control-pin-input">조작 암호 (선택, 숫자 4~12자리)</label>
+                    <input type="password" id="control-pin-input" class="pin-input" placeholder="조작 암호 4~12자리 (선택)"
+                        inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="new-password" aria-describedby="control-pin-hint">
+                    <p id="control-pin-hint" class="field-hint">보기 링크를 받은 사람이 이 암호를 입력하면 타이머를 조작할 수 있습니다.</p>
+                </div>
+
+                <div class="create-action">
+                    <p id="create-status" class="feedback" role="status"></p>
+                    <button id="create-btn" type="submit" class="primary-btn">
+                        <span id="create-button-label">타이머 생성하기</span>
+                    </button>
+                </div>
+            </form>
+
+            <section id="timer-list-section" class="saved" aria-labelledby="saved-title">
+                <h2 id="saved-title" tabindex="-1">
+                    <button id="saved-toggle" class="saved-toggle" type="button" aria-expanded="true" aria-controls="saved-panel">
+                        내 타이머 목록
+                        <svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"/></svg>
+                    </button>
+                </h2>
+                <div id="saved-panel" class="saved-panel">
+                    <div class="saved-panel-content">
+                        <p id="timer-list-empty" class="timer-list-empty">이 브라우저에 저장된 타이머가 없습니다.</p>
+                        <ul id="timer-list-container" class="timer-list-container" role="list"></ul>
+                    </div>
+                </div>
+                <template id="timer-list-item-template">
+                    <li class="timer-list-item">
+                        <a class="timer-list-info">
+                            <span class="saved-item-icon">
+                                <svg class="icon" aria-hidden="true"><use href="#icon-timer"/></svg>
+                            </span>
+                            <span class="saved-item-details">
+                                <span class="timer-list-name"></span>
+                                <span class="timer-list-type"></span>
+                                <span class="timer-list-time"></span>
+                            </span>
+                        </a>
+                        <button type="button" class="icon-btn timer-list-btn delete" aria-label="목록에서 삭제">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-trash"/></svg>
+                            <span class="delete-confirm-label" aria-hidden="true">삭제</span>
                         </button>
-                    </div>
-                </form>
-
-                <section id="timer-list-section" class="timer-list-section" aria-labelledby="saved-title">
-                    <h2 id="saved-title" tabindex="-1">
-                        <button id="saved-toggle" class="saved-toggle" type="button" aria-expanded="true" aria-controls="saved-panel">
-                            내 타이머 목록
-                            <svg class="icon" aria-hidden="true"><use href="#icon-chevron-right"/></svg>
-                        </button>
-                    </h2>
-                    <div id="saved-panel" class="saved-panel">
-                        <div class="saved-panel-content">
-                            <p id="timer-list-empty" class="timer-list-empty">이 브라우저에 저장된 타이머가 없습니다.</p>
-                            <ul id="timer-list-container" class="timer-list-container" role="list"></ul>
-                        </div>
-                    </div>
-                    <template id="timer-list-item-template">
-                        <li class="timer-list-item">
-                            <a class="timer-list-info">
-                                <span class="saved-item-icon">
-                                    <svg class="icon" aria-hidden="true"><use href="#icon-timer"/></svg>
-                                </span>
-                                <span class="saved-item-details">
-                                    <span class="timer-list-name"></span>
-                                    <span class="timer-list-type"></span>
-                                    <span class="timer-list-time"></span>
-                                </span>
-                            </a>
-                            <button type="button" class="icon-btn timer-list-btn delete" aria-label="목록에서 삭제">
-                                <svg class="icon" aria-hidden="true"><use href="#icon-trash"/></svg>
-                                <span class="delete-confirm-label" aria-hidden="true">삭제</span>
-                            </button>
-                        </li>
-                    </template>
-                </section>
-            </div>
+                    </li>
+                </template>
+            </section>
         </main>
 
         <main id="timer-view" class="view timer-page hidden" aria-labelledby="timer-name-display">
-            <button id="back-to-home" class="timer-back timer-icon-action" type="button" data-tooltip="타이머 만들기">
-                <svg class="icon" aria-hidden="true"><use href="#icon-back"/></svg>
-                <span>타이머 만들기</span>
-            </button>
-            <header class="timer-heading">
-                <div class="timer-heading-copy">
-                    <h1 id="timer-name-display" class="timer-name-display" tabindex="-1">타이머</h1>
-                    <p id="timer-type-label" class="timer-type-label" role="status"></p>
+            <div class="timer-bar">
+                <button id="back-to-home" class="icon-btn timer-icon-action" type="button" data-tooltip="타이머 만들기">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-back"/></svg>
+                    <span>타이머 만들기</span>
+                </button>
+                <div class="timer-bar-actions">
+                <button id="share-btn" class="icon-btn timer-icon-action hidden" type="button" data-tooltip="공유하기">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-share"/></svg>
+                    <span id="share-label">공유하기</span>
+                </button>
+                <button id="timer-menu-btn" class="icon-btn timer-icon-action" type="button" popovertarget="timer-menu" aria-haspopup="true" data-tooltip="더 보기">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-more"/></svg>
+                    <span>더 보기</span>
+                </button>
                 </div>
-                <div class="timer-share-actions" role="group" aria-label="공유 및 화면 설정">
-                    <button id="share-btn" class="secondary-btn hidden timer-icon-action" type="button" data-tooltip="보기 링크 복사">
-                        <svg class="icon" aria-hidden="true"><use href="#icon-link"/></svg>
-                        <span id="share-label">보기 링크 복사</span>
+            </div>
+
+            <header class="timer-heading">
+                <h1 id="timer-name-display" class="timer-name-display" tabindex="-1">타이머</h1>
+                <p class="timer-meta">
+                    <span id="timer-type-label" class="timer-type-label" role="status"></span>
+                    <span id="timer-status" class="timer-status" role="status"></span>
+                </p>
+            </header>
+
+            <section class="timer-face" aria-label="타이머 표시">
+                <div id="timer-display" class="timer-display" role="timer" aria-label="시간 불러오는 중">–:––:––</div>
+                <p id="timer-info" class="timer-info hidden"></p>
+                <button id="retry-btn" class="secondary-btn hidden" type="button">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>
+                    다시 연결
+                </button>
+            </section>
+
+            <div id="controls" class="timer-controls" role="group" aria-label="타이머 조작">
+                <button id="toggle-btn" class="primary-btn" type="button">
+                    <svg class="icon" aria-hidden="true"><use id="toggle-icon" href="#icon-play"/></svg>
+                    <span id="toggle-label">시작</span>
+                </button>
+                <button id="change-target-btn" class="primary-btn hidden" type="button">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>
+                    종료 시점 변경
+                </button>
+            </div>
+            <button id="unlock-btn" class="secondary-btn unlock-cta hidden" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#icon-key"/></svg>
+                암호 입력하고 조작하기
+            </button>
+            <p id="timer-feedback" class="feedback timer-feedback" role="status"></p>
+
+            <div id="timer-menu" class="menu" popover aria-label="타이머 메뉴">
+                <div class="menu-group">
+                    <p class="menu-label" id="display-mode-label">표시 단위</p>
+                    <div id="display-modes" class="segmented pills display-mode-container" role="group" aria-labelledby="display-mode-label">
+                        <button id="mode-normal-btn" class="mode-btn" type="button" aria-pressed="true" aria-controls="timer-display">일반</button>
+                        <button id="mode-minutes-btn" class="mode-btn" type="button" aria-pressed="false" aria-controls="timer-display">분</button>
+                        <button id="mode-seconds-btn" class="mode-btn" type="button" aria-pressed="false" aria-controls="timer-display">초</button>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button id="reset-btn" class="menu-item" type="button">
+                        <svg class="icon" aria-hidden="true"><use href="#icon-rotate"/></svg>
+                        <span>초기화</span>
                     </button>
-                    <button id="control-link-btn" class="secondary-btn hidden timer-icon-action" type="button" data-tooltip="조작 링크 복사">
-                        <svg class="icon" aria-hidden="true"><use href="#icon-clipboard"/></svg>
-                        <span id="control-link-label">조작 링크 복사</span>
+                    <button id="restart-btn" class="menu-item" type="button">
+                        <svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>
+                        <span>다시 시작</span>
                     </button>
-                    <button id="alarm-btn" class="secondary-btn hidden timer-icon-action" type="button" data-tooltip="종료 알림 켜기" aria-pressed="false">
+                </div>
+                <div class="menu-group">
+                    <button id="pin-btn" class="menu-item hidden" type="button">
+                        <svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg>
+                        <span id="pin-label">조작 암호 설정</span>
+                    </button>
+                </div>
+                <div class="menu-group">
+                    <button id="alarm-btn" class="menu-item hidden" type="button" aria-pressed="false">
                         <svg class="icon" aria-hidden="true"><use id="alarm-icon" href="#icon-bell"/></svg>
                         <span id="alarm-label">종료 알림 켜기</span>
                     </button>
-                    <button id="fullscreen-btn" class="secondary-btn hidden timer-icon-action" type="button" data-tooltip="전체 화면">
+                    <button id="fullscreen-btn" class="menu-item hidden" type="button">
                         <svg class="icon" aria-hidden="true"><use id="fullscreen-icon" href="#icon-maximize"/></svg>
                         <span id="fullscreen-label">전체 화면</span>
                     </button>
                 </div>
-            </header>
-
-            <div class="timer-body">
-                <section class="timer-face" aria-label="타이머 표시">
-                    <div class="timer-face-toolbar">
-                        <p id="timer-status" class="timer-status" role="status"></p>
-                        <div id="display-modes" class="segmented display-mode-container" role="group" aria-label="시간 표시 단위">
-                            <button id="mode-normal-btn" class="mode-btn" type="button" aria-pressed="true" aria-controls="timer-display">일반</button>
-                            <button id="mode-minutes-btn" class="mode-btn" type="button" aria-pressed="false" aria-controls="timer-display">분</button>
-                            <button id="mode-seconds-btn" class="mode-btn" type="button" aria-pressed="false" aria-controls="timer-display">초</button>
-                        </div>
-                    </div>
-                    <div id="timer-display" class="timer-display" role="timer" aria-label="시간 불러오는 중">–:––:––</div>
-                    <p id="timer-info" class="timer-info hidden"></p>
-                    <button id="retry-btn" class="secondary-btn hidden" type="button">
-                        <svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>
-                        다시 연결
-                    </button>
-                </section>
-
-                <div id="controls" class="timer-controls" role="group" aria-label="타이머 조작">
-                    <button id="toggle-btn" class="primary-btn" type="button">
-                        <svg class="icon" aria-hidden="true"><use id="toggle-icon" href="#icon-play"/></svg>
-                        <span id="toggle-label">시작</span>
-                    </button>
-                    <button id="reset-btn" class="secondary-btn timer-icon-action" type="button" data-tooltip="초기화">
-                        <svg class="icon" aria-hidden="true"><use href="#icon-rotate"/></svg>
-                        <span>초기화</span>
-                    </button>
-                    <button id="restart-btn" class="secondary-btn timer-icon-action" type="button" data-tooltip="다시 시작">
-                        <svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>
-                        <span>다시 시작</span>
-                    </button>
-                    <button id="change-target-btn" class="primary-btn hidden" type="button">
-                        <svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>
-                        종료 시점 변경
-                    </button>
-                </div>
-                <div class="timer-tools">
-                    <button id="promote-btn" class="secondary-btn hidden" type="button">
-                        <svg class="icon" aria-hidden="true"><use href="#icon-link"/></svg>
-                        실시간 링크 만들기
-                    </button>
-                </div>
-                <p id="timer-feedback" class="feedback" role="status"></p>
             </div>
         </main>
 
@@ -297,20 +324,19 @@
                 <div class="datetime-fields">
                     <div class="field">
                         <label for="new-target-date">날짜</label>
-                        <input type="date" id="new-target-date" autofocus>
+                        <input type="date" id="new-target-date" data-calendar autofocus>
                     </div>
                     <fieldset class="field">
                         <legend>시간</legend>
                         <div class="time-inputs time-inputs--date">
+                            <div class="number-field">
+                                    <button type="button" id="new-target-ampm" class="ampm-toggle" value="AM" aria-label="오전·오후 전환, 현재 오전">
+                                        <span>오전</span><span>오후</span>
+                                    </button>
+                                    <span aria-hidden="true">구분</span>
+                                </div>
                             <label class="number-field">
-                                <select id="new-target-ampm" aria-label="오전 또는 오후">
-                                    <option value="AM">오전</option>
-                                    <option value="PM">오후</option>
-                                </select>
-                                <span aria-hidden="true">구분</span>
-                            </label>
-                            <label class="number-field">
-                                <input type="number" id="new-target-hour" min="1" max="12" inputmode="numeric">
+                                <input type="number" id="new-target-hour" min="0" max="23" inputmode="numeric">
                                 <span>시</span>
                             </label>
                             <label class="number-field">
@@ -343,6 +369,41 @@
                 <input id="copy-value" type="text" aria-label="복사할 링크" spellcheck="false" readonly autofocus>
                 <div class="dialog-actions">
                     <button id="close-copy" type="submit" class="secondary-btn">닫기</button>
+                </div>
+            </form>
+        </dialog>
+        <dialog id="unlock-dialog" class="dialog card" aria-labelledby="unlock-title" aria-describedby="unlock-description">
+            <form id="unlock-form" class="dialog-content" novalidate>
+                <div class="dialog-heading">
+                    <div>
+                        <h2 id="unlock-title">암호 입력하고 조작하기</h2>
+                        <p id="unlock-description">타이머를 만든 사람에게 받은 조작 암호를 입력하세요.</p>
+                    </div>
+                </div>
+                <input type="password" id="unlock-pin" class="pin-input pin-input--large" aria-label="조작 암호"
+                    inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="one-time-code" autofocus>
+                <p id="unlock-feedback" class="feedback" role="status"></p>
+                <div class="dialog-actions">
+                    <button id="cancel-unlock-btn" type="button" class="secondary-btn">취소</button>
+                    <button id="confirm-unlock-btn" type="submit" class="primary-btn">확인</button>
+                </div>
+            </form>
+        </dialog>
+        <dialog id="pin-dialog" class="dialog card" aria-labelledby="pin-title" aria-describedby="pin-description">
+            <form id="pin-form" class="dialog-content" novalidate>
+                <div class="dialog-heading">
+                    <div>
+                        <h2 id="pin-title">조작 암호 설정</h2>
+                        <p id="pin-description">숫자 4~12자리. 보기 링크를 받은 사람이 이 암호로 조작 권한을 얻습니다. 바꾸면 이전 암호로 들어온 사람은 권한을 잃습니다.</p>
+                    </div>
+                </div>
+                <input type="password" id="new-pin" class="pin-input pin-input--large" aria-label="새 조작 암호"
+                    inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="new-password" autofocus>
+                <p id="pin-feedback" class="feedback" role="status"></p>
+                <div class="dialog-actions">
+                    <button id="clear-pin-btn" type="button" class="secondary-btn hidden">암호 해제</button>
+                    <button id="cancel-pin-btn" type="button" class="secondary-btn">취소</button>
+                    <button id="save-pin-btn" type="submit" class="primary-btn">저장</button>
                 </div>
             </form>
         </dialog>

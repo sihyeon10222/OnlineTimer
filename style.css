@@ -1,77 +1,83 @@
+/*
+ * Online Timer — plain white (light) or black (dark) page.
+ * The numbers are the only large thing; everything else is small, quiet text.
+ */
 :root {
     color-scheme: light;
     scrollbar-gutter: stable;
-    --page-bg: #f5f4ef;
-    --surface: #fdfcf9;
-    --surface-muted: #eeeee7;
-    --surface-hover: #e9ebe3;
-    --text: #252b25;
-    --muted: #5e675e;
-    --border: #dedfd6;
-    --input-border: #858f83;
-    --accent: #305749;
-    --accent-strong: #254739;
-    --accent-soft: #e4ece3;
-    --accent-text: #355e4d;
-    --on-accent: #fbfcf7;
-    --positive: #316949;
-    --danger: #a23e37;
-    --danger-soft: #f6e8e3;
-    --focus: #507862;
-    --backdrop: rgb(25 30 25 / .42);
-    --shadow-card: 0 1px 2px rgb(36 39 31 / .03), 0 8px 24px rgb(36 39 31 / .045);
-    --shadow-panel: 0 18px 54px rgb(24 30 25 / .18);
-    --shadow-selection: 0 1px 3px rgb(36 39 31 / .12);
-    --tooltip-bg: #2d352e;
-    --tooltip-text: #fbfcf7;
-    --radius-card: 1.125rem;
-    --radius-control: .625rem;
+
+    --bg: #ffffff;
+    --text: #000000;
+    --muted: #6b6b6b;
+    --faint: #b0b0b0;
+    --line: #e5e5e5;
+    --fill: #f2f2f2;
+    --fill-hover: #e8e8e8;
+    --primary: #000000;
+    --on-primary: #ffffff;
+    --danger: #d92d20;
+    --danger-soft: #fdecea;
+    --positive: #13793a;
+    --focus: #000000;
+    --backdrop: rgb(0 0 0 / .4);
+    --shadow-menu: 0 12px 36px rgb(0 0 0 / .12), 0 2px 6px rgb(0 0 0 / .06);
+
+    --radius-control: .75rem;
     --icon-size: 1.25rem;
     --control-size: 2.75rem;
-    --page-gutter: clamp(.875rem, 4vw, 2.5rem);
-    --page-width: 67rem;
-    --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --page-gutter: clamp(1rem, 4vw, 2.5rem);
+    --page-width: 44rem;
+    --font-ui: "IBM Plex Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --font-digits: "Archivo Variable", "Archivo", "Arial Narrow", system-ui, sans-serif;
+    --digits-stretch: 82%;
     --motion-micro: 150ms;
     --motion-hover: 180ms;
     --motion-dropdown: 220ms;
     --motion-panel: 300ms;
     --motion-page: 320ms;
-    --ease-out: cubic-bezier(.18, .72, .24, 1);
-    --ease-spring: cubic-bezier(.22, .8, .26, 1);
+    --motion-press: 90ms;
+    --motion-slide: 420ms;
+    --motion-pop: 460ms;
+    --motion-exit: 160ms;
+    /* Quint-like ease-out: quick start, long soft landing. */
+    --ease-out: cubic-bezier(.22, 1, .36, 1);
+    --ease-in: cubic-bezier(.5, 0, .75, 0);
+    --ease-spring: cubic-bezier(.22, 1, .36, 1);
+    --ease-bounce: cubic-bezier(.22, 1, .36, 1);
 }
 
+/*
+ * Every motion bounces. Damped springs sampled densely from
+ * x(t) = 1 − e^(−ζt)(cos ωt + ζ/ω sin ωt), so long moves stay smooth (no visible segments).
+ * Exits (closing menus/dialogs) use --ease-in and do not bounce.
+ */
 @supports (animation-timing-function: linear(0, 1)) {
     :root {
-        /* A lightly underdamped response that settles before the transition ends. */
-        --ease-spring: linear(0, .16 10%, .48 24%, .79 41%, .95 56%, 1.014 72%, 1.013 83%, 1);
+        /* ζ = 0.78, 2% overshoot: entrances, panels, colour and layout changes. */
+        --ease-out: linear(0, 0.0089, 0.0331, 0.0693, 0.1144, 0.166, 0.2219, 0.2803, 0.3398, 0.3991, 0.4572, 0.5133, 0.567, 0.6176, 0.665, 0.709, 0.7494, 0.7863, 0.8197, 0.8497, 0.8764, 0.9001, 0.921, 0.9391, 0.9547, 0.9681, 0.9795, 0.989, 0.9968, 1.0032, 1.0083, 1.0122, 1.0152, 1.0173, 1.0188, 1.0196, 1.0199, 1.0198, 1.0194, 1.0188, 1.0179, 1.0169, 1.0158, 1.0147, 1.0135, 1.0123, 1.0111, 1.01, 1.0089, 1.0079, 1.0069, 1.006, 1.0052, 1.0045, 1.0038, 1.0032, 1.0026, 1.0021, 1.0017, 1.0013, 1.001, 1.0007, 1.0005, 1.0003, 1);
+        --ease-spring: linear(0, 0.0089, 0.0331, 0.0693, 0.1144, 0.166, 0.2219, 0.2803, 0.3398, 0.3991, 0.4572, 0.5133, 0.567, 0.6176, 0.665, 0.709, 0.7494, 0.7863, 0.8197, 0.8497, 0.8764, 0.9001, 0.921, 0.9391, 0.9547, 0.9681, 0.9795, 0.989, 0.9968, 1.0032, 1.0083, 1.0122, 1.0152, 1.0173, 1.0188, 1.0196, 1.0199, 1.0198, 1.0194, 1.0188, 1.0179, 1.0169, 1.0158, 1.0147, 1.0135, 1.0123, 1.0111, 1.01, 1.0089, 1.0079, 1.0069, 1.006, 1.0052, 1.0045, 1.0038, 1.0032, 1.0026, 1.0021, 1.0017, 1.0013, 1.001, 1.0007, 1.0005, 1.0003, 1);
+        /* ζ = 0.66, 6% overshoot: presses, toggles, one-step digit rolls. */
+        --ease-bounce: linear(0, 0.0124, 0.0462, 0.0962, 0.1583, 0.2285, 0.3035, 0.3808, 0.4578, 0.533, 0.6047, 0.672, 0.7342, 0.7906, 0.8411, 0.8856, 0.9242, 0.9572, 0.9847, 1.0073, 1.0253, 1.0392, 1.0495, 1.0566, 1.061, 1.063, 1.0631, 1.0617, 1.0591, 1.0556, 1.0514, 1.0468, 1.042, 1.0371, 1.0323, 1.0276, 1.0232, 1.019, 1.0152, 1.0118, 1.0088, 1.0061, 1.0039, 1.0019, 1.0003, 0.999, 0.998, 0.9972, 0.9967, 0.9963, 0.9961, 0.996, 0.996, 0.9962, 0.9963, 0.9966, 0.9969, 0.9972, 0.9975, 0.9978, 0.9981, 0.9984, 0.9986, 0.9989, 1);
     }
 }
 
 body.dark-mode {
     color-scheme: dark;
-    --page-bg: #1c1e1a;
-    --surface: #242722;
-    --surface-muted: #2c302a;
-    --surface-hover: #343b33;
-    --text: #eef0e7;
-    --muted: #b5bdb0;
-    --border: #393f36;
-    --input-border: #717b6d;
-    --accent: #b4ccb7;
-    --accent-strong: #c9ddca;
-    --accent-soft: #303f34;
-    --accent-text: #b9d5bf;
-    --on-accent: #1f3025;
-    --positive: #a8d4b4;
-    --danger: #ffb1a5;
-    --danger-soft: #4f312d;
-    --focus: #a9c8ad;
-    --backdrop: rgb(9 12 9 / .67);
-    --shadow-card: 0 1px 3px rgb(0 0 0 / .16), 0 8px 24px rgb(0 0 0 / .13);
-    --shadow-panel: 0 18px 54px rgb(0 0 0 / .39);
-    --shadow-selection: 0 1px 3px rgb(0 0 0 / .25);
-    --tooltip-bg: #e5e9df;
-    --tooltip-text: #242b24;
+    --bg: #000000;
+    --text: #ffffff;
+    --muted: #9a9a9a;
+    --faint: #555555;
+    --line: #242424;
+    --fill: #141414;
+    --fill-hover: #202020;
+    --primary: #ffffff;
+    --on-primary: #000000;
+    --danger: #ff5b4f;
+    --danger-soft: #2a0f0d;
+    --positive: #4fd17f;
+    --focus: #ffffff;
+    --backdrop: rgb(0 0 0 / .7);
+    --shadow-menu: 0 12px 36px rgb(0 0 0 / .6);
 }
 
 *, *::before, *::after {
@@ -80,12 +86,13 @@ body.dark-mode {
 
 body {
     margin: 0;
-    background: var(--page-bg);
+    background: var(--bg);
     color: var(--text);
     font-family: var(--font-ui);
-    line-height: 1.5;
+    line-height: 1.55;
     word-break: keep-all;
     overflow-wrap: anywhere;
+    -webkit-font-smoothing: antialiased;
 }
 
 h1, h2, h3, p, fieldset {
@@ -115,9 +122,17 @@ a {
     color: inherit;
 }
 
-:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 3px;
+* {
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* No boxes on click or tap. Keyboard users get a soft halo on buttons and links only. */
+:focus, :focus-visible {
+    outline: none;
+}
+
+:is(button, a, [role="button"]):focus-visible {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 16%, transparent);
 }
 
 [tabindex="-1"]:focus {
@@ -128,14 +143,22 @@ a {
     display: none !important;
 }
 
+.visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 #app {
     inline-size: 100%;
     min-block-size: 100vh;
     min-block-size: 100dvh;
-    max-inline-size: calc(var(--page-width) + 2 * var(--page-gutter));
     margin-inline: auto;
     padding-inline: max(var(--page-gutter), env(safe-area-inset-left)) max(var(--page-gutter), env(safe-area-inset-right));
-    padding-block-end: max(clamp(1.5rem, 5vw, 4rem), env(safe-area-inset-bottom));
+    padding-block-end: max(clamp(1.5rem, 5vw, 3rem), env(safe-area-inset-bottom));
 }
 
 .view {
@@ -144,8 +167,8 @@ a {
 }
 
 @keyframes view-entry {
-    from { opacity: 0; transform: translateY(.375rem); }
-    to { opacity: 1; transform: none; }
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 
 .site-header {
@@ -153,33 +176,22 @@ a {
     align-items: center;
     justify-content: space-between;
     gap: .75rem;
-    min-block-size: clamp(3.625rem, 6vw, 4.375rem);
+    min-block-size: 3.75rem;
     padding-block: max(.5rem, env(safe-area-inset-top)) .5rem;
-    border-block-end: 1px solid var(--border);
+}
+
+/* The timer screen is all clock: the site header steps aside. */
+#app:has(#timer-view:not(.hidden)) .site-header {
+    display: none;
 }
 
 .brand {
     display: inline-flex;
     align-items: center;
-    gap: .5rem;
     min-block-size: var(--control-size);
-    font-size: 1.0625rem;
-    font-weight: 750;
-    letter-spacing: -.035em;
+    font-size: .9375rem;
+    font-weight: 600;
     text-decoration: none;
-    border-radius: var(--radius-control);
-    transition: color var(--motion-hover) var(--ease-out);
-}
-
-.brand-mark {
-    display: grid;
-    place-items: center;
-    flex: none;
-    inline-size: 2rem;
-    block-size: 2rem;
-    border-radius: var(--radius-control);
-    background: var(--accent-soft);
-    color: var(--accent-text);
 }
 
 .icon-library {
@@ -200,43 +212,44 @@ a {
     stroke-linejoin: round;
 }
 
-.card {
-    min-inline-size: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow: var(--shadow-card);
+#icon-more circle {
+    fill: currentColor;
 }
 
-.primary-btn, .secondary-btn, .icon-btn, .segmented button, .timer-back, .saved-toggle {
+.primary-btn, .secondary-btn, .icon-btn, .segmented button, .saved-toggle, .preset-btn, .menu-item {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: .5rem;
     min-inline-size: 0;
     min-block-size: var(--control-size);
-    padding: .5rem .875rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-control);
-    font-size: .875rem;
-    font-weight: 650;
+    padding: .5rem 1rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    font-size: .9375rem;
+    font-weight: 500;
     line-height: 1.3;
     text-align: center;
     transition:
         background-color var(--motion-hover) var(--ease-out),
-        border-color var(--motion-hover) var(--ease-out),
         color var(--motion-hover) var(--ease-out),
-        transform var(--motion-micro) var(--ease-spring);
+        opacity var(--motion-hover) var(--ease-out),
+        box-shadow var(--motion-hover) var(--ease-out),
+        transform var(--motion-pop) var(--ease-bounce);
 }
 
 .primary-btn {
-    background: var(--accent);
-    color: var(--on-accent);
+    min-block-size: 3.25rem;
+    padding-inline: 1.75rem;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-size: 1rem;
+    font-weight: 600;
 }
 
-.secondary-btn, .icon-btn {
-    border-color: var(--border);
-    background: var(--surface);
+.secondary-btn {
+    background: var(--fill);
     color: var(--text);
 }
 
@@ -244,13 +257,11 @@ a {
     flex: none;
     inline-size: var(--control-size);
     padding: 0;
+    color: var(--muted);
 }
 
 #theme-toggle {
     display: grid;
-    border-color: transparent;
-    background: transparent;
-    color: var(--muted);
 }
 
 #theme-toggle .icon {
@@ -266,17 +277,47 @@ a {
     transform: none;
 }
 
+@media (hover: hover) {
+    .primary-btn:hover:not(:disabled) {
+        opacity: .82;
+    }
+
+    .secondary-btn:hover:not(:disabled),
+    .icon-btn:hover:not(:disabled),
+    .menu-item:hover:not(:disabled) {
+        background: var(--fill);
+        color: var(--text);
+    }
+
+    .segmented button:hover:not(:disabled):not([aria-pressed="true"]),
+    .preset-btn:hover:not([aria-pressed="true"]) {
+        color: var(--text);
+    }
+}
+
+/* Press in fast, spring back out. */
+button:active:not(:disabled) {
+    transform: scale(.95);
+    transition-duration: var(--motion-press);
+    transition-timing-function: var(--ease-out);
+}
+
+button:disabled {
+    background: var(--fill);
+    color: var(--faint);
+}
+
 .action-tooltip {
     position: fixed;
     z-index: 3;
     inset: 0 auto auto 0;
     inline-size: max-content;
     max-inline-size: min(13rem, calc(100vw - 1rem));
-    padding: .3rem .55rem;
-    border-radius: .4rem;
-    background: var(--tooltip-bg);
-    color: var(--tooltip-text);
-    font-size: .75rem;
+    padding: .3rem .6rem;
+    border-radius: .5rem;
+    background: var(--text);
+    color: var(--bg);
+    font-size: .8125rem;
     line-height: 1.45;
     opacity: 0;
     transform: translateY(-.2rem);
@@ -295,39 +336,10 @@ a {
 }
 
 .action-tooltip[data-visible="hover"] {
-    transition-delay: 160ms;
+    transition-delay: 300ms;
 }
 
-@media (hover: hover) {
-    .primary-btn:hover:not(:disabled) {
-        background: var(--accent-strong);
-    }
-
-    .secondary-btn:hover:not(:disabled),
-    .icon-btn:hover:not(:disabled) {
-        background: var(--surface-hover);
-        border-color: var(--input-border);
-    }
-
-    .segmented button:hover:not(:disabled):not([aria-pressed="true"]) {
-        color: var(--text);
-    }
-
-    .brand:hover {
-        color: var(--accent-text);
-    }
-}
-
-button:active:not(:disabled) {
-    transform: translateY(.5px) scale(.97);
-}
-
-button:disabled {
-    border-color: var(--border);
-    background: var(--surface-muted);
-    color: var(--muted);
-}
-
+/* Segmented switches: a sliding marker under the chosen option. */
 .segmented {
     --segment-padding: .25rem;
     --segment-gap: .25rem;
@@ -340,9 +352,6 @@ button:disabled {
     grid-auto-columns: minmax(0, 1fr);
     gap: var(--segment-gap);
     padding: var(--segment-padding);
-    border: 1px solid var(--border);
-    border-radius: calc(var(--radius-control) + .25rem);
-    background: var(--surface-muted);
 }
 
 .segmented::before {
@@ -351,12 +360,8 @@ button:disabled {
     inset-block: var(--segment-padding);
     inset-inline-start: var(--segment-padding);
     inline-size: calc((100% - 2 * var(--segment-padding) - (var(--segment-count) - 1) * var(--segment-gap)) / var(--segment-count));
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    background: var(--surface);
-    box-shadow: var(--shadow-selection);
     transform: translateX(calc(var(--segment-index, 0) * (100% + var(--segment-gap))));
-    transition: transform var(--motion-dropdown) var(--ease-spring);
+    transition: transform var(--motion-slide) var(--ease-spring);
     pointer-events: none;
     content: "";
 }
@@ -365,13 +370,53 @@ button:disabled {
 .segmented:has(> :nth-child(3)[aria-pressed="true"]) { --segment-index: 2; }
 
 .segmented button {
-    padding-inline: clamp(.375rem, 1.5vw, .75rem);
+    padding-inline: clamp(.375rem, 1.5vw, .875rem);
     color: var(--muted);
-    background: transparent;
+    white-space: nowrap;
 }
 
 .segmented button[aria-pressed="true"] {
-    color: var(--accent-text);
+    color: var(--text);
+}
+
+/* Pills: a soft track with the choice lifted out of it. */
+.segmented.pills {
+    border-radius: 999px;
+    background: var(--fill);
+}
+
+.segmented.pills::before {
+    border-radius: 999px;
+    background: var(--bg);
+    box-shadow: 0 1px 3px rgb(0 0 0 / .12);
+}
+
+body.dark-mode .segmented.pills::before {
+    background: var(--fill-hover);
+    box-shadow: none;
+}
+
+.segmented.pills button {
+    font-size: .875rem;
+}
+
+/* Tabs: plain words with a short underline. */
+.segmented.tabs {
+    --segment-padding: 0rem;
+    --segment-gap: .5rem;
+}
+
+.segmented.tabs::before {
+    inset-block: auto 0;
+    block-size: 2px;
+    border-radius: 2px;
+    background: var(--text);
+}
+
+.segmented.tabs button {
+    border-radius: .5rem;
+    font-size: 1rem;
+    font-weight: 600;
 }
 
 .field, .datetime-fields {
@@ -381,9 +426,9 @@ button:disabled {
 }
 
 .field > label, .field > legend, .field-label {
-    color: var(--text);
+    color: var(--muted);
     font-size: .875rem;
-    font-weight: 650;
+    font-weight: 500;
 }
 
 .field > legend {
@@ -395,14 +440,14 @@ button:disabled {
     gap: .75rem;
 }
 
-input[type="number"], input[type="date"], input[type="text"], select {
+input[type="number"], input[type="date"], input[type="text"], input[type="password"] {
     inline-size: 100%;
     min-inline-size: 0;
     min-block-size: var(--control-size);
-    padding: .5rem .75rem;
-    border: 1px solid var(--input-border);
+    padding: .5rem .875rem;
+    border: 1px solid transparent;
     border-radius: var(--radius-control);
-    background: var(--surface);
+    background: var(--fill);
     color: var(--text);
     font-size: 1rem;
     transition: border-color var(--motion-hover) var(--ease-out), background-color var(--motion-hover) var(--ease-out);
@@ -412,14 +457,16 @@ input::placeholder {
     color: var(--muted);
 }
 
-input:focus, select:focus {
-    border-color: var(--focus);
-    background-color: var(--accent-soft);
+input:focus {
+    background-color: var(--fill-hover);
 }
 
 input[type="number"] {
     appearance: textfield;
     text-align: center;
+    font-family: var(--font-digits);
+    font-stretch: var(--digits-stretch);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
 
@@ -431,7 +478,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button {
 .time-inputs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: clamp(.25rem, 1.4vw, .625rem);
+    gap: clamp(.25rem, 1.4vw, .5rem);
 }
 
 .time-inputs--date {
@@ -443,108 +490,83 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .time-inputs--date .number-field:has(select) {
+    .time-inputs--date .number-field:has(.ampm-toggle) {
         grid-column: 1 / -1;
     }
 }
 
 .time-inputs input {
     padding-inline: .25rem;
+    font-size: 1.25rem;
+    /* Vertical drags roll the value instead of scrolling the page. */
+    touch-action: pan-x pinch-zoom;
 }
 
-.time-inputs select {
-    appearance: none;
-    padding-inline: .375rem 1rem;
-    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
-        linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-    background-position: calc(100% - .65rem) center, calc(100% - .4rem) center;
-    background-size: .25rem .25rem;
-    background-repeat: no-repeat;
+@media (pointer: fine) {
+    .time-inputs input:not(:focus) {
+        cursor: ns-resize;
+    }
 }
 
-@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
-    @supports (appearance: base-select) and selector(::picker(select)) {
-        .time-inputs select,
-        .time-inputs select::picker(select) {
-            appearance: base-select;
-        }
+.time-inputs input.is-dragging {
+    cursor: ns-resize;
+    user-select: none;
+}
 
-        .time-inputs select {
-            align-items: center;
-            justify-content: space-between;
-            padding-inline: .375rem;
-            background-image: none;
-        }
+/* AM/PM: one tap flips it; the marker slides to the active half. */
+.ampm-toggle {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    inline-size: 100%;
+    min-block-size: var(--control-size);
+    padding: .25rem;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--fill);
+    color: var(--muted);
+    font-size: .875rem;
+    font-weight: 500;
+}
 
-        .time-inputs select::picker-icon {
-            color: var(--muted);
-            transition: transform var(--motion-dropdown) var(--ease-spring);
-        }
+.ampm-toggle::before {
+    position: absolute;
+    z-index: -1;
+    inset: .25rem auto .25rem .25rem;
+    inline-size: calc(50% - .25rem);
+    border-radius: calc(var(--radius-control) - .25rem);
+    background: var(--text);
+    transition: transform var(--motion-slide) var(--ease-bounce);
+    content: "";
+}
 
-        .time-inputs select:open::picker-icon {
-            transform: rotate(180deg);
-        }
+.ampm-toggle[value="PM"]::before {
+    transform: translateX(100%);
+}
 
-        .time-inputs select::picker(select) {
-            margin-block: .25rem;
-            padding: .2rem;
-            border: 1px solid var(--border);
-            border-radius: var(--radius-control);
-            background: var(--surface);
-            color: var(--text);
-            box-shadow: var(--shadow-panel);
-            opacity: 0;
-            transform: translateY(-.2rem) scaleY(.94);
-            transform-origin: center top;
-            transition:
-                opacity var(--motion-dropdown) var(--ease-out),
-                transform var(--motion-dropdown) var(--ease-out),
-                display var(--motion-dropdown) allow-discrete,
-                overlay var(--motion-dropdown) allow-discrete;
-        }
+.ampm-toggle > span {
+    transition: color var(--motion-dropdown) var(--ease-out);
+}
 
-        .time-inputs select:open::picker(select) {
-            opacity: 1;
-            transform: none;
-        }
+.ampm-toggle:not([value="PM"]) > span:first-child,
+.ampm-toggle[value="PM"] > span:last-child {
+    color: var(--bg);
+}
 
-        @starting-style {
-            .time-inputs select:open::picker(select) {
-                opacity: 0;
-                transform: translateY(-.2rem) scaleY(.94);
-            }
-        }
-
-        .time-inputs select option {
-            min-block-size: var(--control-size);
-            padding-inline: .45rem;
-            border-radius: calc(var(--radius-control) - .15rem);
-        }
-
-        .time-inputs select option:is(:hover, :focus-visible, :checked) {
-            background: var(--accent-soft);
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            .time-inputs select::picker-icon,
-            .time-inputs select::picker(select) {
-                transition: none;
-            }
-        }
+@media (forced-colors: active) {
+    .ampm-toggle:not([value="PM"]) > span:first-child,
+    .ampm-toggle[value="PM"] > span:last-child {
+        color: Highlight;
     }
 }
 
 @media (forced-colors: active) {
     .segmented button[aria-pressed="true"],
     .preset-btn[aria-pressed="true"] {
-        border-color: Highlight;
+        outline: 2px solid Highlight;
         color: Highlight;
-    }
-
-    .time-inputs select {
-        appearance: auto;
-        padding-inline: .25rem;
-        background-image: none;
     }
 }
 
@@ -555,16 +577,11 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button {
     gap: .25rem;
     color: var(--muted);
     text-align: center;
-    font-size: .75rem;
-    font-weight: 600;
-}
-
-.number-field > :is(input, select) {
-    font-weight: 650;
+    font-size: .8125rem;
 }
 
 .feedback {
-    color: var(--accent-text);
+    color: var(--muted);
     font-size: .875rem;
     line-height: 1.5;
 }
@@ -573,29 +590,177 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button {
     margin: 0;
 }
 
+/* Dropdown menu: every secondary action lives here. */
+.menu {
+    position: fixed;
+    inset: auto;
+    inset-block-start: calc(max(.5rem, env(safe-area-inset-top)) + var(--control-size) + .375rem);
+    inset-inline-end: max(var(--page-gutter), env(safe-area-inset-right));
+    inline-size: min(17rem, calc(100vw - 2rem));
+    max-block-size: calc(100dvh - 5rem);
+    margin: 0;
+    padding: .375rem;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--bg);
+    color: var(--text);
+    box-shadow: var(--shadow-menu);
+    opacity: 0;
+    transform: translateY(-.375rem) scale(.94);
+    transform-origin: top right;
+    /* Closing: short and accelerating out of the way. */
+    transition:
+        opacity var(--motion-exit) var(--ease-in),
+        transform var(--motion-exit) var(--ease-in),
+        display var(--motion-exit) allow-discrete,
+        overlay var(--motion-exit) allow-discrete;
+}
+
+.menu:popover-open {
+    opacity: 1;
+    transform: none;
+    /* Opening: springs out from the button. */
+    transition:
+        opacity 200ms var(--ease-out),
+        transform var(--motion-pop) var(--ease-spring),
+        display var(--motion-pop) allow-discrete,
+        overlay var(--motion-pop) allow-discrete;
+}
+
+@starting-style {
+    .menu:popover-open {
+        opacity: 0;
+        transform: translateY(-.375rem) scale(.94);
+    }
+}
+
+@supports (position-anchor: --menu) {
+    #timer-menu-btn {
+        anchor-name: --timer-menu;
+    }
+
+    .menu {
+        position-anchor: --timer-menu;
+        inset-block-start: calc(anchor(bottom) + .375rem);
+        inset-inline-end: anchor(right);
+        position-try-fallbacks: flip-block;
+    }
+}
+
+.menu-group {
+    display: grid;
+    gap: 2px;
+}
+
+.menu-group + .menu-group {
+    margin-block-start: .375rem;
+    padding-block-start: .375rem;
+    border-block-start: 1px solid var(--line);
+}
+
+.menu-group:not(:has(> :not(.hidden))) {
+    display: none;
+}
+
+.menu-label {
+    padding: .375rem .75rem .25rem;
+    color: var(--muted);
+    font-size: .8125rem;
+}
+
+.menu-item {
+    justify-content: flex-start;
+    gap: .75rem;
+    inline-size: 100%;
+    padding-inline: .75rem;
+    border-radius: .625rem;
+    text-align: start;
+}
+
+.menu-item .icon {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    color: var(--muted);
+}
+
+.menu-item:disabled {
+    background: transparent;
+}
+
+/* Unit switch: the chosen unit is a solid pill so the choice reads at a glance. */
+.display-mode-container {
+    --segment-count: 3;
+}
+
+.segmented.display-mode-container::before,
+body.dark-mode .segmented.display-mode-container::before {
+    background: var(--text);
+    box-shadow: none;
+}
+
+.segmented.display-mode-container button[aria-pressed="true"] {
+    color: var(--bg);
+    font-weight: 600;
+}
+
+.display-mode-container button {
+    transition: color var(--motion-dropdown) var(--ease-out);
+}
+
+/* Menu contents settle in one after another as it opens. */
+.menu-group {
+    transition: opacity 260ms var(--ease-out), transform var(--motion-slide) var(--ease-spring);
+}
+
+.menu-group:nth-child(2) { transition-delay: 25ms; }
+.menu-group:nth-child(3) { transition-delay: 50ms; }
+.menu-group:nth-child(4) { transition-delay: 75ms; }
+
+@starting-style {
+    .menu:popover-open .menu-group {
+        opacity: 0;
+        transform: translateY(-.375rem);
+    }
+}
+
+#alarm-btn[aria-pressed="true"],
+#alarm-btn[aria-pressed="true"] .icon {
+    color: var(--positive);
+}
+
+/* Dialogs */
 .dialog {
     inset: 0;
-    inline-size: min(31rem, calc(100% - 2 * var(--page-gutter)));
+    inline-size: min(28rem, calc(100% - 2 * var(--page-gutter)));
     max-inline-size: none;
     max-block-size: calc(100vh - 2rem);
     max-block-size: calc(100dvh - 2 * max(1rem, env(safe-area-inset-top), env(safe-area-inset-bottom)));
     margin: auto;
     padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 1.25rem;
+    background: var(--bg);
     color: var(--text);
     overscroll-behavior: contain;
-    box-shadow: var(--shadow-panel);
+    box-shadow: var(--shadow-menu);
     opacity: 0;
-    transform: translateY(.375rem) scale(.99);
+    transform: translateY(.75rem);
     transition:
-        opacity var(--motion-panel) var(--ease-out),
-        transform var(--motion-panel) var(--ease-out),
-        display var(--motion-panel) allow-discrete,
-        overlay var(--motion-panel) allow-discrete;
+        opacity var(--motion-exit) var(--ease-in),
+        transform var(--motion-exit) var(--ease-in),
+        display var(--motion-exit) allow-discrete,
+        overlay var(--motion-exit) allow-discrete;
 }
 
 .dialog[open] {
     opacity: 1;
     transform: none;
+    transition:
+        opacity 220ms var(--ease-out),
+        transform var(--motion-pop) var(--ease-spring),
+        display var(--motion-pop) allow-discrete,
+        overlay var(--motion-pop) allow-discrete;
 }
 
 .dialog::backdrop {
@@ -613,7 +778,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button {
 @starting-style {
     .dialog[open] {
         opacity: 0;
-        transform: translateY(.375rem) scale(.99);
+        transform: translateY(.75rem);
     }
 
     .dialog[open]::backdrop {
@@ -628,19 +793,13 @@ body:has(.dialog[open]) {
 .dialog-content {
     display: grid;
     gap: clamp(1rem, 4vw, 1.5rem);
-    padding: clamp(.875rem, 4vw, 1.75rem);
-}
-
-.dialog-heading {
-    display: flex;
-    align-items: flex-start;
-    gap: .75rem;
+    padding: clamp(1.125rem, 4vw, 1.75rem);
 }
 
 .dialog-heading h2 {
-    font-size: clamp(1.125rem, 3vw, 1.375rem);
-    line-height: 1.3;
-    letter-spacing: -.03em;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.35;
 }
 
 .dialog-heading p {
@@ -650,14 +809,7 @@ body:has(.dialog[open]) {
 }
 
 .dialog-mark {
-    display: grid;
-    flex: none;
-    place-items: center;
-    inline-size: var(--control-size);
-    block-size: var(--control-size);
-    border-radius: var(--radius-control);
-    background: var(--accent-soft);
-    color: var(--accent-text);
+    display: none;
 }
 
 .dialog-actions {
@@ -669,15 +821,13 @@ body:has(.dialog[open]) {
 
 .dialog-actions button {
     flex: 0 1 7rem;
+    min-block-size: var(--control-size);
+    padding-inline: 1rem;
+    font-size: .9375rem;
 }
 
 #target-feedback:empty {
     position: absolute;
-}
-
-#copy-value {
-    background: var(--surface-muted);
-    font-family: ui-monospace, Menlo, monospace;
 }
 
 @media (max-width: 32rem) {
@@ -687,17 +837,12 @@ body:has(.dialog[open]) {
 }
 
 #app:fullscreen {
-    max-inline-size: none;
-    background: var(--page-bg);
+    background: var(--bg);
     overflow: auto;
 }
 
 #app:fullscreen:has(.dialog[open]) {
     overflow: hidden;
-}
-
-#app:fullscreen .site-header {
-    display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -710,4 +855,245 @@ body:has(.dialog[open]) {
     button:active:not(:disabled) {
         transform: none;
     }
+}
+
+/* Passcode entry in dialogs: large, centred digits. */
+.pin-input--large {
+    min-block-size: 3.5rem;
+    font-family: var(--font-digits);
+    font-size: 1.75rem;
+    font-stretch: var(--digits-stretch);
+    font-weight: 600;
+    letter-spacing: .3em;
+    text-align: center;
+}
+
+#unlock-feedback:not(:empty), #pin-feedback:not(:empty) {
+    color: var(--danger);
+}
+
+#unlock-feedback:empty, #pin-feedback:empty {
+    position: absolute;
+}
+
+/* Date fields: the native input keeps the value; a readable trigger opens the calendar. */
+input[type="date"].date-native {
+    min-block-size: 0;
+    padding: 0;
+    border: 0;
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.date-trigger {
+    display: flex;
+    align-items: center;
+    gap: .625rem;
+    inline-size: 100%;
+    min-block-size: 3.25rem;
+    padding: .5rem 1rem;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--fill);
+    color: var(--text);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    text-align: start;
+    transition: background-color var(--motion-hover) var(--ease-out), transform var(--motion-pop) var(--ease-bounce);
+}
+
+.date-trigger .icon {
+    color: var(--muted);
+}
+
+.date-trigger > span {
+    display: inline-block;
+}
+
+@media (hover: hover) {
+    .date-trigger:hover {
+        background: var(--fill-hover);
+    }
+}
+
+.date-trigger[aria-expanded="true"] {
+    background: var(--fill-hover);
+}
+
+/* Calendar popover */
+.calendar {
+    --cell: clamp(2.5rem, 11.5vw, 2.875rem);
+
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    inline-size: calc(7 * var(--cell) + 1.5rem);
+    max-inline-size: calc(100vw - 1rem);
+    padding: .75rem;
+    border: 1px solid var(--line);
+    border-radius: 1.25rem;
+    background: var(--bg);
+    color: var(--text);
+    box-shadow: var(--shadow-menu);
+    opacity: 0;
+    transform: translateY(-.375rem) scale(.95);
+    transition:
+        opacity var(--motion-exit) var(--ease-in),
+        transform var(--motion-exit) var(--ease-in),
+        display var(--motion-exit) allow-discrete,
+        overlay var(--motion-exit) allow-discrete;
+}
+
+.calendar:popover-open {
+    opacity: 1;
+    transform: none;
+    transition:
+        opacity 200ms var(--ease-out),
+        transform var(--motion-pop) var(--ease-spring),
+        display var(--motion-pop) allow-discrete,
+        overlay var(--motion-pop) allow-discrete;
+}
+
+@starting-style {
+    .calendar:popover-open {
+        opacity: 0;
+        transform: translateY(-.375rem) scale(.95);
+    }
+}
+
+.calendar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-block-end: .25rem;
+}
+
+.calendar-title {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.calendar-next {
+    transform: scaleX(-1);
+}
+
+.calendar-nav:disabled {
+    background: transparent;
+    color: var(--faint);
+}
+
+.calendar-weekdays,
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.calendar-weekdays {
+    padding-block: .25rem;
+    color: var(--muted);
+    font-size: .75rem;
+    text-align: center;
+}
+
+.calendar-weekdays > :first-child {
+    color: var(--danger);
+}
+
+.calendar-viewport {
+    overflow: hidden;
+    overflow: clip;
+    min-block-size: calc(6 * var(--cell));
+}
+
+.calendar-day {
+    position: relative;
+    display: grid;
+    place-items: center;
+    block-size: var(--cell);
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-digits);
+    font-size: 1.0625rem;
+    font-stretch: var(--digits-stretch);
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    transition: background-color var(--motion-hover) var(--ease-out), color var(--motion-hover) var(--ease-out),
+        transform var(--motion-pop) var(--ease-bounce);
+}
+
+.calendar-day.is-sunday {
+    color: var(--danger);
+}
+
+/* Today: a small dot under the number. */
+.calendar-day.is-today::after {
+    position: absolute;
+    inset-block-end: .35rem;
+    inline-size: .25rem;
+    block-size: .25rem;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+}
+
+.calendar-day:disabled {
+    background: transparent;
+    color: var(--faint);
+}
+
+@media (hover: hover) {
+    .calendar-day:hover:not(:disabled):not([aria-selected="true"]) {
+        background: var(--fill);
+    }
+}
+
+.calendar-day[aria-selected="true"] {
+    background: var(--text);
+    color: var(--bg);
+    font-weight: 600;
+}
+
+.calendar-day:focus-visible {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 40%, transparent);
+}
+
+.calendar-quick {
+    display: flex;
+    gap: .375rem;
+    margin-block-start: .5rem;
+    padding-block-start: .625rem;
+    border-block-start: 1px solid var(--line);
+}
+
+.calendar-chip {
+    flex: 1;
+    min-block-size: 2.75rem;
+    padding-inline: .5rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--text);
+    font-size: .875rem;
+    font-weight: 500;
+    transition: background-color var(--motion-hover) var(--ease-out), transform var(--motion-pop) var(--ease-bounce);
+}
+
+@media (hover: hover) {
+    .calendar-chip:hover {
+        background: var(--fill-hover);
+    }
+}
+
+/* Date row: the date button, AM/PM and the hour/minute/second fields share one height. */
+.time-inputs--date :is(input, .ampm-toggle) {
+    block-size: 3.25rem;
+    min-block-size: 3.25rem;
 }

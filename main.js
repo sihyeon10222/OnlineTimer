@@ -1,8 +1,14 @@
-import { MAX_DURATION_MS, isCountdown, isDateTime, randomHex, timerReading, transitionTimer } from './timer-model.js';
+// The clock is fitted to measured glyphs, so its font ships with the main stylesheet.
+import '@fontsource-variable/archivo/wdth.css';
+import('./fonts.js');
+import './time-input.js';
+import './calendar.js';
+import { setReels } from './reels.js';
+import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, isCountdown, isDateTime, randomHex, timerReading, transitionTimer } from './timer-model.js';
 import { decodeSnapshot, encodeSnapshot, normalizeLegacy, settingsFromLegacy, toLegacy } from './legacy.js';
 import {
     authorizeLiveTimer, changeLiveTimer, createLiveTimer, createShareLink, getLiveTimer,
-    liveHash, measureServerClock, parseLiveHash, parseShareHash, resolveShareLink, shareHash, watchLiveTimer
+    liveHash, measureServerClock, parseLiveHash, parseShareHash, removeLiveTimer, resolveShareLink, setLivePin, shareHash, unlockLiveTimer, watchLiveTimer
 } from './live.js';
 
 const el = id => document.getElementById(id);
@@ -19,7 +25,8 @@ const errors = {
     conflict: '다른 기기의 변경을 반영했습니다. 다시 조작할 수 있습니다.',
     invalidAction: '현재 상태에서 이 조작을 적용할 수 없습니다.',
     forbidden: '이 링크에는 조작 권한이 없습니다.',
-    missingBackend: '실시간 서버가 설정되지 않았습니다.'
+    missingBackend: '실시간 서버가 설정되지 않았습니다.',
+    invalidPin: '조작 암호는 숫자 4~12자리로 입력하세요.'
 };
 
 let session;
@@ -57,6 +64,12 @@ function setActionLabel(buttonId, labelId, label) {
         button.dataset.tooltip = label;
         if (tooltipTrigger === button) showTooltip(button, el('action-tooltip').dataset.visible);
     }
+}
+
+// Actions inside the closed timer menu cannot take focus, so dialogs return it to the menu button.
+function focusOpener(id) {
+    const button = el(id);
+    (button.checkVisibility() ? button : el('timer-menu-btn')).focus({ preventScroll: true });
 }
 
 let tooltipTrigger;
@@ -185,15 +198,6 @@ function updateForm(animate = false) {
     }
 }
 
-function updatePresetSelection() {
-    const hours = Number(el('countdown-hours').value);
-    const minutes = Number(el('countdown-minutes').value);
-    const seconds = Number(el('countdown-seconds').value);
-    for (const button of el('duration-input-group').querySelectorAll('[data-minutes]')) {
-        button.setAttribute('aria-pressed', hours === 0 && seconds === 0 && minutes === Number(button.dataset.minutes));
-    }
-}
-
 function formSettings() {
     const mode = type === 'countdown' ? countdownMode : stopwatchMode;
     const name = el('timer-name-input').value.trim();
@@ -210,6 +214,13 @@ function formSettings() {
     }
     if (mode === 'immediate') return { name, mode };
     return { name, mode, targetAt: dateFromFields(mode === 'deadline' ? 'target' : 'sw-target') };
+}
+
+function withPin(settings) {
+    const pin = el('control-pin-input').value.trim();
+    if (!pin) return settings;
+    if (!CONTROL_PIN.test(pin)) throw new Error('invalidPin');
+    return { ...settings, pin };
 }
 
 function message(error, fallback) {
@@ -230,12 +241,12 @@ async function create(settings, status, current) {
     }
     creating = true;
     el('create-btn').disabled = true;
-    el('promote-btn').disabled = true;
     setText(status, '실시간 타이머를 만드는 중입니다.');
     try {
         const { args } = createAttempt;
         const timer = await createLiveTimer(args);
         createAttempt = null;
+        el('control-pin-input').value = '';
         const role = timer.mode === 'deadline' ? 'manage' : 'control';
         const hash = liveHash(args.roomId, role, args.key);
         const bookmarked = saveLiveBookmark({ id: args.roomId, hash, name: timer.name, mode: timer.mode });
@@ -243,13 +254,13 @@ async function create(settings, status, current) {
             if (!bookmarked) unstoredLink = hash;
             window.location.hash = hash;
         }
+        return args.roomId;
     } catch (error) {
         if (error.data === 'collision') createAttempt = null;
         if (window.location.hash === location) setText(status, message(error, '타이머를 만들지 못했습니다. 연결을 확인하고 다시 시도하세요.'));
     } finally {
         creating = false;
         el('create-btn').disabled = false;
-        el('promote-btn').disabled = false;
     }
 }
 
@@ -281,6 +292,10 @@ function resetView() {
     el('timer-display').classList.remove('loading', 'loaded');
     el('timer-display').removeAttribute('aria-busy');
 }
+
+// A shared /s/CODE path opens the same screen as #s/CODE.
+const sharedPath = window.location.pathname.match(/^\/s\/([A-Za-z0-9_-]{22})\/?$/);
+if (sharedPath) history.replaceState(null, '', `/${window.location.search}#s/${sharedPath[1]}`);
 
 function openRoute() {
     resetView();
@@ -349,7 +364,14 @@ async function openShortLink(current, code) {
 }
 
 function acceptSnapshot(current, timer) {
-    if (!timer && current.timer && current.connection !== 'missing') return;
+    // The timer was deleted on the server: show that instead of the last known state.
+    if (!timer && current.timer && current.connection !== 'missing') {
+        current.timer = null;
+        current.connection = 'missing';
+        current.online = false;
+        render();
+        return;
+    }
     if (current.timer && timer && timer.revision < current.timer.revision) return;
     current.timer = timer;
     render();
@@ -398,6 +420,7 @@ async function refreshConnection(current) {
         current.connectionMessage = '';
         current.online = Boolean(timer) && navigator.onLine;
         current.connectedOnce = true;
+        prepareShare(current);
         acceptSnapshot(current, timer);
     } catch (error) {
         if (!active()) return;
@@ -457,10 +480,12 @@ function render() {
     const reading = timer && (!current.isLive || current.clock) && timerReading(timer, nowFor(current));
     setText(el('timer-name-display'), timer?.name || modeNames[timer?.mode] || '타이머');
     show('share-btn', Boolean(timer));
-    setActionLabel('share-btn', 'share-label', current.isLive ? '보기 링크 복사' : '스냅샷 링크 복사');
-    show('control-link-btn', Boolean(timer && current.allowed));
-    setActionLabel('control-link-btn', 'control-link-label', current.role === 'manage' ? '비공개 관리 링크 복사' : '조작 링크 복사');
-    show('promote-btn', Boolean(timer && !current.isLive));
+    setActionLabel('share-btn', 'share-label', '공유하기');
+    // Only the creator (private key) sets the passcode; viewers trade it for control.
+    const owner = Boolean(timer && current.isLive && current.allowed && ACCESS_KEY.test(current.key ?? ''));
+    show('pin-btn', owner);
+    setText(el('pin-label'), timer?.hasPin ? '조작 암호 변경' : '조작 암호 설정');
+    show('unlock-btn', Boolean(timer && current.isLive && timer.hasPin && !current.allowed && current.online));
     show('alarm-btn', Boolean(timer && isCountdown(timer)));
     show('fullscreen-btn', Boolean(document.fullscreenEnabled && timer));
     show('display-modes', Boolean(reading));
@@ -500,6 +525,11 @@ const clockFitObserver = new ResizeObserver(() => {
     });
 });
 
+// Reels spin up only the first time this timer's clock appears; later changes roll quietly.
+function reelOptions(current) {
+    return { down: isCountdown(current.timer), entrance: !current.reelsShown };
+}
+
 function renderTime(current, display, valueMs) {
     const total = Math.floor(valueMs / 1000);
     const days = Math.floor(total / 86400);
@@ -511,7 +541,9 @@ function renderTime(current, display, valueMs) {
         const dayMarkup = showDays ? `<span class="timer-clock-part"><span data-days></span>${unit('일')} </span>` : '';
         const minutesMarkup = displayMode === 'minutes' ? `<span class="timer-clock-part"><span data-minutes></span>${unit('분')} </span>` : '';
         const secondsUnit = displayMode === 'normal' ? '' : unit('초');
-        display.innerHTML = `<span class="timer-clock" aria-hidden="true">${dayMarkup}${minutesMarkup}<span class="timer-clock-part"><span data-time></span><span class="timer-ms" data-fraction></span>${secondsUnit}</span></span>`;
+        // Hundredths only in the normal clock; minute and second counts stay whole.
+        const fractionMarkup = displayMode === 'normal' ? '<span class="timer-ms" data-fraction></span>' : '';
+        display.innerHTML = `<span class="timer-clock" aria-hidden="true">${dayMarkup}${minutesMarkup}<span class="timer-clock-part"><span data-time></span>${fractionMarkup}${secondsUnit}</span></span>`;
         parts = current.displayParts = {
             mode: displayMode, showDays,
             clock: display.firstElementChild,
@@ -534,24 +566,24 @@ function renderTime(current, display, valueMs) {
         let fit = 5.5;
         if (displayMode === 'seconds') {
             const formattedSeconds = clockNumber.format(total);
-            setText(parts.time, formattedSeconds);
+            setReels(parts.time, formattedSeconds, reelOptions(current));
             label = `${formattedSeconds}초`;
             fit = formattedSeconds.length * 0.65 + 1.45;
         } else if (displayMode === 'minutes') {
             const formattedMinutes = clockNumber.format(minutes);
-            setText(parts.minutes, formattedMinutes);
-            setText(parts.time, pad(seconds));
+            setReels(parts.minutes, formattedMinutes, reelOptions(current));
+            setReels(parts.time, pad(seconds), reelOptions(current));
             label = `${formattedMinutes}분 ${seconds}초`;
             fit = (formattedMinutes.length + 2) * 0.65 + 2;
         } else {
             let dayLabel = '';
             if (parts.days) {
                 const formattedDays = clockNumber.format(days);
-                setText(parts.days, formattedDays);
+                setReels(parts.days, formattedDays, reelOptions(current));
                 dayLabel = `${formattedDays}일 `;
                 fit += formattedDays.length * 0.65 + 0.85;
             }
-            setText(parts.time, clockTime(total));
+            setReels(parts.time, clockTime(total), reelOptions(current));
             label = `${dayLabel}${hours}시간 ${minutes % 60}분 ${seconds}초`;
         }
         if (parts.fit !== fit) {
@@ -562,7 +594,8 @@ function renderTime(current, display, valueMs) {
         display.setAttribute('aria-label', label);
         parts.total = total;
     }
-    setText(parts.fraction, pad(Math.floor(valueMs / 10) % 100));
+    if (parts.fraction) setText(parts.fraction, pad(Math.floor(valueMs / 10) % 100));
+    current.reelsShown = true;
 }
 
 function clockTime(total) {
@@ -687,7 +720,10 @@ function listItem(timer, live, index) {
     link.href = live ? timer.hash : `#/${timer.id}`;
     name.id = `saved-timer-name-${index}`;
     name.textContent = timer.name || modeNames[timer.mode] || (stopwatch ? '스톱워치' : '타이머');
-    label.textContent = live ? `${modeNames[timer.mode] || '타이머'} · ${timer.mode === 'deadline' ? '관리' : '조작'} 링크` : '이 기기에서만 실행';
+    const owned = live && ACCESS_KEY.test(parseLiveHash(timer.hash ?? '')?.key ?? '');
+    label.textContent = live
+        ? `${modeNames[timer.mode] || '타이머'} · ${owned ? '내가 만든 타이머' : '조작 권한'}`
+        : '이 기기에서만 실행';
     time.hidden = live;
     if (!live) item.dataset.localId = timer.id;
     if (stopwatch) item.querySelector('.saved-item-icon use').setAttribute('href', '#icon-stopwatch');
@@ -709,18 +745,34 @@ function listItem(timer, live, index) {
             remove.focus({ preventScroll: true });
             return;
         }
-        const key = live ? 'liveTimers' : 'timerList';
-        if (write(key, getList(key).filter(entry => entry.id !== timer.id))) {
-            if (!live) {
-                try { localStorage.removeItem(`timer_state_${timer.id}`); } catch { /* The list entry is already removed. */ }
-            }
-            renderLists(true);
-            const rows = el('timer-list-container').children;
-            const next = rows[Math.min(index, rows.length - 1)]?.querySelector('.timer-list-info');
-            (next ?? el('saved-title')).focus();
-        }
+        void removeSaved(timer, live, owned, remove, index);
     });
     return item;
+}
+
+// Deleting a timer you created removes it from the server too; anything else only leaves this list.
+async function removeSaved(timer, live, owned, remove, index) {
+    if (owned) {
+        remove.disabled = true;
+        try {
+            const route = parseLiveHash(timer.hash);
+            await removeLiveTimer(route.roomId, route.key);
+        } catch (error) {
+            remove.disabled = false;
+            setRemovalConfirmation(remove, false);
+            setText(el('create-status'), message(error, '삭제하지 못했습니다. 연결을 확인하고 다시 시도하세요.'));
+            return;
+        }
+    }
+    const key = live ? 'liveTimers' : 'timerList';
+    if (!write(key, getList(key).filter(entry => entry.id !== timer.id))) return;
+    if (!live) {
+        try { localStorage.removeItem(`timer_state_${timer.id}`); } catch { /* The list entry is already removed. */ }
+    }
+    renderLists(true);
+    const rows = el('timer-list-container').children;
+    const next = rows[Math.min(index, rows.length - 1)]?.querySelector('.timer-list-info');
+    (next ?? el('saved-title')).focus();
 }
 
 function animateSavedRows(section, rows, previous) {
@@ -860,26 +912,37 @@ function handleAlarm(current, reading) {
 }
 
 function shareUrl(hash) {
-    const url = new URL(window.location.pathname, window.location.origin);
+    // Short links use a path (/s/CODE) so link previews can read which timer is shared.
+    const code = parseShareHash(hash);
+    if (code) return new URL(`/s/${code}`, window.location.origin).href;
+    const url = new URL('/', window.location.origin);
     url.hash = hash;
     return url.href;
 }
 
-async function linkForCopy(current, privateLink) {
-    const direct = privateLink ? current.hash : current.isLive ? liveHash(current.roomId) : encodeSnapshot(current.timer);
+// Fetch the view link ahead of time so the share sheet can open within the tap.
+function prepareShare(current) {
+    if (!current?.isLive || !current.roomId || current.viewShare || current.viewSharePending) return;
+    current.viewSharePending = createShareLink({ roomId: current.roomId })
+        .then(code => {
+            current.viewShare ??= code;
+            if (shareAfterCreate === current.roomId && session === current) {
+                shareAfterCreate = null;
+                void copyLink();
+            }
+        })
+        .catch(() => {})
+        .finally(() => { current.viewSharePending = undefined; });
+}
+
+const touchDevice = matchMedia('(pointer: coarse)');
+
+async function linkForCopy(current) {
+    const direct = current.isLive ? liveHash(current.roomId) : encodeSnapshot(current.timer);
     try {
         if (current.isLive) {
-            const code = privateLink
-                ? current.privateShare ?? parseShareHash(current.hash)
-                : current.viewShare;
-            if (code) return { url: shareUrl(shareHash(code)) };
-
-            const destination = { roomId: current.roomId };
-            if (privateLink) destination.key = current.key;
-            const created = await createShareLink(destination);
-            if (privateLink) current.privateShare = created;
-            else current.viewShare = created;
-            return { url: shareUrl(shareHash(created)) };
+            current.viewShare ??= await createShareLink({ roomId: current.roomId });
+            return { url: shareUrl(shareHash(current.viewShare)) };
         }
 
         if (direct.length <= shareHash('').length + 22) return { url: shareUrl(direct) };
@@ -893,13 +956,43 @@ async function linkForCopy(current, privateLink) {
     }
 }
 
-async function copyLink(privateLink) {
+// Sharing is always live: a timer kept only on this device (older versions, snapshot links)
+// is first created on the server, then its view link is shared.
+let shareAfterCreate = null;
+
+async function shareTimer() {
+    const current = session;
+    if (!current?.timer) return;
+    if (!current.isLive) {
+        const settings = settingsFromLegacy(current.timer, Date.now());
+        const status = el('timer-feedback');
+        // Settings the server cannot hold (e.g. under one second) are shared as a snapshot.
+        if (!settings) return copyLink();
+        shareAfterCreate = await create(settings, status, current) ?? null;
+        return;
+    }
+    // Phones and tablets: the system share sheet, if the link is already prepared.
+    if (navigator.share && touchDevice.matches && (!current.isLive || current.viewShare)) {
+        const url = current.isLive ? shareUrl(shareHash(current.viewShare)) : null;
+        if (url) {
+            try {
+                await navigator.share({ title: current.timer.name || 'Online Timer', url });
+                return;
+            } catch (error) {
+                if (error?.name === 'AbortError') return;
+            }
+        }
+    }
+    await copyLink();
+}
+
+async function copyLink() {
     const current = session;
     if (!current?.timer || current.copying) return;
     current.copying = true;
     const feedback = el('timer-feedback');
     setText(feedback, '공유 링크를 준비하고 있습니다.');
-    const link = linkForCopy(current, privateLink);
+    const link = linkForCopy(current);
     try {
         let copied = false;
         try {
@@ -917,12 +1010,12 @@ async function copyLink(privateLink) {
 
         const { url, fallback } = await link;
         if (session !== current) return;
-        const access = privateLink ? '이 링크를 가진 사람에게 조작 권한이 있습니다.' : '';
+        const access = current.isLive && current.timer?.hasPin ? '조작하려면 암호가 필요합니다.' : '';
         if (!copied) {
-            setText(el('copy-title'), privateLink ? el('control-link-label').textContent : el('share-label').textContent);
+            setText(el('copy-title'), el('share-label').textContent);
             setText(el('copy-description'), access ? `아래 링크를 선택해 복사하세요. ${access}` : '아래 링크를 선택해 복사하세요.');
             el('copy-value').value = url;
-            el(privateLink ? 'control-link-btn' : 'share-btn').focus({ preventScroll: true });
+            focusOpener('share-btn');
             el('copy-dialog').showModal();
             el('copy-value').select();
         }
@@ -957,9 +1050,13 @@ function preferredTheme() {
     return theme || (['dark', 'light'].includes(legacy) ? legacy : colors.matches ? 'dark' : 'light');
 }
 
-function tick() {
+function renderFrame() {
     if (session?.timer && (!session.isLive || session.clock)) updateTimerFrame(session, timerReading(session.timer, nowFor(session)));
     else if (!session) updateList();
+}
+
+function tick() {
+    renderFrame();
     requestAnimationFrame(tick);
 }
 
@@ -975,19 +1072,30 @@ reducedMotion.addEventListener('change', () => {
     stopFormResize();
     for (const animation of el('timer-list-section').getAnimations({ subtree: true })) animation.cancel();
 });
-el('duration-input-group').addEventListener('input', updatePresetSelection);
-for (const button of document.querySelectorAll('[data-minutes]')) {
-    button.addEventListener('click', () => {
-        el('countdown-hours').value = 0;
-        el('countdown-minutes').value = button.dataset.minutes;
-        el('countdown-seconds').value = 0;
-        updatePresetSelection();
-    });
+// Presets always add their time (+1시간 then +30분 gives 1:30:00 on top of what is there).
+// 초기화 clears to zero.
+
+function durationSeconds() {
+    return Number(el('countdown-hours').value) * 3600 + Number(el('countdown-minutes').value) * 60
+        + Number(el('countdown-seconds').value);
 }
+
+function setDuration(total) {
+    const seconds = Math.max(0, Math.min(MAX_DURATION_MS / 1000, total));
+    el('countdown-hours').value = pad(Math.floor(seconds / 3600));
+    el('countdown-minutes').value = pad(Math.floor(seconds / 60) % 60);
+    el('countdown-seconds').value = pad(seconds % 60);
+}
+
+for (const button of document.querySelectorAll('[data-minutes]')) {
+    button.addEventListener('click', () => setDuration(durationSeconds() + Number(button.dataset.minutes) * 60));
+}
+el('duration-reset').addEventListener('click', () => setDuration(0));
+
 el('create-form').onsubmit = event => {
     event.preventDefault();
     try {
-        void create(formSettings(), el('create-status'));
+        void create(withPin(formSettings()), el('create-status'));
     } catch (error) {
         setText(el('create-status'), message(error, '타이머 설정을 확인하세요.'));
     }
@@ -1036,14 +1144,99 @@ el('change-target-form').onsubmit = async event => {
         button.disabled = false;
     }
 };
-el('share-btn').onclick = () => copyLink(false);
-el('control-link-btn').onclick = () => copyLink(true);
-el('promote-btn').onclick = () => {
-    const settings = settingsFromLegacy(session.timer, Date.now());
-    const status = el('timer-feedback');
-    if (!settings) setText(status, '기존 설정을 복원할 수 없습니다. 새 타이머를 만들거나 종료 시각을 다시 설정하세요.');
-    else void create(settings, status, session);
+el('share-btn').onclick = () => shareTimer();
+
+// Passcode: viewers unlock control, the creator sets or changes it.
+function pinValue(id) {
+    const pin = el(id).value.trim();
+    if (!CONTROL_PIN.test(pin)) throw new Error('invalidPin');
+    return pin;
+}
+
+function lockMessage(retryAt) {
+    const time = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' }).format(retryAt);
+    return `시도가 많아 잠겼습니다. ${time} 이후에 다시 시도하세요.`;
+}
+
+el('unlock-btn').onclick = () => {
+    el('unlock-pin').value = '';
+    setText(el('unlock-feedback'), '');
+    focusOpener('unlock-btn');
+    el('unlock-dialog').showModal();
 };
+el('cancel-unlock-btn').onclick = () => el('unlock-dialog').close();
+el('unlock-form').onsubmit = async event => {
+    event.preventDefault();
+    const current = session;
+    const status = el('unlock-feedback');
+    const button = el('confirm-unlock-btn');
+    if (button.disabled || !current?.roomId) return;
+    button.disabled = true;
+    try {
+        const result = await unlockLiveTimer(current.roomId, pinValue('unlock-pin'));
+        if (session !== current) return;
+        if (result.ok) {
+            const hash = shareHash(result.code);
+            saveLiveBookmark({ id: current.roomId, hash, name: current.timer?.name ?? '', mode: current.timer?.mode });
+            el('unlock-dialog').close();
+            window.location.replace(hash);
+            return;
+        }
+        el('unlock-pin').value = '';
+        setText(status, result.reason === 'locked' ? lockMessage(result.retryAt)
+            : result.reason === 'wrong' ? `암호가 맞지 않습니다. 남은 시도 ${result.remaining}회`
+            : '이 타이머에는 조작 암호가 설정되어 있지 않습니다.');
+    } catch (error) {
+        setText(status, message(error, '확인하지 못했습니다. 연결을 확인하고 다시 시도하세요.'));
+    } finally {
+        button.disabled = false;
+    }
+};
+
+el('pin-btn').onclick = () => {
+    el('new-pin').value = '';
+    setText(el('pin-feedback'), '');
+    setText(el('pin-title'), session?.timer?.hasPin ? '조작 암호 변경' : '조작 암호 설정');
+    show('clear-pin-btn', Boolean(session?.timer?.hasPin));
+    focusOpener('pin-btn');
+    el('pin-dialog').showModal();
+};
+el('cancel-pin-btn').onclick = () => el('pin-dialog').close();
+
+async function savePin(pin) {
+    const current = session;
+    const status = el('pin-feedback');
+    if (!current?.roomId) return;
+    for (const id of ['save-pin-btn', 'clear-pin-btn']) el(id).disabled = true;
+    try {
+        await setLivePin(current.roomId, current.key, pin);
+        if (session !== current) return;
+        el('pin-dialog').close();
+        setText(el('timer-feedback'), pin === null ? '조작 암호를 해제했습니다.' : '조작 암호를 저장했습니다. 보기 링크와 함께 알려 주세요.');
+    } catch (error) {
+        setText(status, message(error, '저장하지 못했습니다. 연결을 확인하고 다시 시도하세요.'));
+    } finally {
+        for (const id of ['save-pin-btn', 'clear-pin-btn']) el(id).disabled = false;
+    }
+}
+
+el('pin-form').onsubmit = event => {
+    event.preventDefault();
+    try {
+        void savePin(pinValue('new-pin'));
+    } catch (error) {
+        setText(el('pin-feedback'), message(error, errors.invalidPin));
+    }
+};
+el('clear-pin-btn').onclick = () => savePin(null);
+
+// Passcode fields take digits only.
+for (const id of ['control-pin-input', 'unlock-pin', 'new-pin']) {
+    el(id).addEventListener('input', event => {
+        const digits = event.target.value.replace(/\D/g, '').slice(0, 12);
+        if (digits !== event.target.value) event.target.value = digits;
+    });
+}
 el('fullscreen-btn').onclick = async () => {
     try {
         if (document.fullscreenElement) await document.exitFullscreen();
@@ -1061,6 +1254,8 @@ el('alarm-btn').onclick = toggleAlarm;
 for (const mode of displayModes) {
     el(`mode-${mode}-btn`).onclick = () => {
         setDisplayMode(mode);
+        // Redraw now so the clock never shows the previous unit's layout for a frame.
+        renderFrame();
     };
 }
 el('theme-toggle').onclick = () => {
@@ -1118,6 +1313,10 @@ window.addEventListener('resize', hideTooltip);
 document.addEventListener('scroll', hideTooltip, { capture: true, passive: true });
 document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && tooltipTrigger) hideTooltip();
+});
+// Unit switches keep the menu open to show the change; every other action closes it.
+el('timer-menu').addEventListener('click', event => {
+    if (event.target.closest('.menu-item')) el('timer-menu').hidePopover();
 });
 el('timer-display').addEventListener('animationend', event => {
     if (event.animationName === 'clock-ready') el('timer-display').classList.remove('loaded');

@@ -1,3 +1,5 @@
+// Control passcode: 4–12 digits, shared by voice or chat instead of a private link.
+export const CONTROL_PIN = /^\d{4,12}$/;
 export const MAX_DURATION_MS = (100 * 3600 - 1) * 1000;
 
 export function isCountdown(timer) {
