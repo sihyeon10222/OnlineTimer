@@ -21,7 +21,8 @@ const clockNumber = new Intl.NumberFormat('ko-KR');
 const statusNames = { ready: '시작 전', running: '진행 중', paused: '일시정지', waiting: '시작 대기 중', finished: '종료됨' };
 const modeNames = { duration: '타이머', deadline: '종료 시점 타이머', immediate: '스톱워치', scheduled: '예약 스톱워치' };
 const errors = {
-    invalidDuration: '1초 이상 99시간 59분 59초 이하로 설정하세요.',
+    invalidDuration: '1초 이상으로 설정하세요.',
+    tooLong: '9,999,999시간까지 설정할 수 있습니다.',
     invalidDate: '날짜와 시간을 확인하세요.',
     futureRequired: '종료 시각은 현재보다 뒤로 설정하세요.',
     conflict: '다른 기기의 변경을 반영했습니다. 다시 조작할 수 있습니다.',
@@ -209,8 +210,11 @@ function formSettings() {
         const seconds = Number(el('countdown-seconds').value);
         const durationMs = (hours * 3600 + minutes * 60 + seconds) * 1000;
         if (![hours, minutes, seconds].every(Number.isInteger) || hours < 0 || minutes < 0 || minutes > 59
-            || seconds < 0 || seconds > 59 || durationMs < 1000 || durationMs > MAX_DURATION_MS) {
+            || seconds < 0 || seconds > 59 || durationMs < 1000) {
             throw new Error('invalidDuration');
+        }
+        if (durationMs > MAX_DURATION_MS) {
+            throw new Error('tooLong');
         }
         return { name, mode, durationMs };
     }
@@ -295,14 +299,42 @@ function resetView() {
     el('timer-display').removeAttribute('aria-busy');
 }
 
-// A shared /s/CODE path opens the same screen as #s/CODE.
-const sharedPath = window.location.pathname.match(/^\/s\/([A-Za-z0-9_-]{22})\/?$/);
-if (sharedPath) history.replaceState(null, '', `/${window.location.search}#s/${sharedPath[1]}`);
+// The screen comes from the hash, or from a short /s/CODE path (shared links and the address
+// bar of an open live timer, see showShortAddress).
+function currentRoute() {
+    if (window.location.hash) return window.location.hash;
+    const shared = window.location.pathname.match(/^\/s\/([A-Za-z0-9_-]{22})\/?$/);
+    return shared ? `#s/${shared[1]}` : '';
+}
 
+// Show the short view link in the address bar instead of the long private one, so copying the
+// address shares the same link as 공유하기, never the control key. Access is restored on return
+// from this device's saved list (see savedAccess).
+function showShortAddress(current) {
+    if (session !== current || !current.isLive || !current.viewShare) return;
+    const path = `/s/${current.viewShare}`;
+    if (window.location.pathname === path && !window.location.hash) return;
+    history.replaceState(history.state, '', `${path}${window.location.search}`);
+    lastRoute = currentRoute();
+}
+
+// Control this device already has for a timer (as its creator, or by passcode).
+function savedAccess(roomId) {
+    const saved = getList('liveTimers').find(item => item.id === roomId);
+    if (!saved?.hash) return null;
+    const route = saved.hash.startsWith('#/live/') ? parseLiveHash(saved.hash) : null;
+    if (route?.key) return route;
+    const code = parseShareHash(saved.hash);
+    return code ? { roomId, role: saved.mode === 'deadline' ? 'manage' : 'control', key: code } : null;
+}
+
+let lastRoute;
 function openRoute() {
     resetView();
     setDisplayMode('normal');
-    const hash = window.location.hash;
+    const hash = currentRoute();
+    lastRoute = hash;
+    if (!hash && window.location.pathname !== '/') history.replaceState(history.state, '', `/${window.location.search}`);
     session = null;
     show('landing-view', !hash);
     show('timer-view', Boolean(hash));
@@ -324,7 +356,7 @@ function openRoute() {
         Object.assign(current, { isLive: true, connection: 'connecting' });
         void openShortLink(current, code);
     } else if (route) {
-        watchRoute(current, route);
+        watchRoute(current, route.key ? route : savedAccess(route.roomId) ?? route);
     } else {
         const legacy = readLegacyHash(hash);
         Object.assign(current, { timer: legacy.timer, legacyId: legacy.id, role: 'local' });
@@ -360,8 +392,12 @@ async function openShortLink(current, code) {
             if (timer) current.snapshotShare = { snapshot: encodeSnapshot(timer), code };
         } else {
             const { roomId, role } = target;
-            watchRoute(current, { roomId, role, key: role === 'view' ? undefined : code });
-            if (role === 'view') current.viewShare = code;
+            const access = role === 'view' ? savedAccess(roomId) : null;
+            watchRoute(current, access ?? { roomId, role, key: role === 'view' ? undefined : code });
+            if (role === 'view') {
+                current.viewShare = code;
+                showShortAddress(current);
+            }
         }
         render();
     } catch (error) {
@@ -938,6 +974,7 @@ function prepareShare(current) {
     current.viewSharePending = createShareLink({ roomId: current.roomId })
         .then(code => {
             current.viewShare ??= code;
+            showShortAddress(current);
             if (shareAfterCreate === current.roomId && session === current) {
                 shareAfterCreate = null;
                 void copyLink();
@@ -972,14 +1009,13 @@ async function linkForCopy(current) {
 // is first created on the server, then its view link is shared.
 let shareAfterCreate = null;
 
-// A short confirmation under the top bar; tapping share again restarts its timer.
+// Copy/share confirmation: on screen the share icon turns into a check (markShared); screen
+// readers hear the words through a hidden live region.
 let toastTimer;
 function showToast(text) {
-    const toast = el('toast');
     setText(el('toast-text'), text);
-    toast.dataset.visible = '';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => delete toast.dataset.visible, 2200);
+    toastTimer = setTimeout(() => setText(el('toast-text'), ''), 2200);
 }
 
 let shareDoneTimer;
@@ -1088,7 +1124,22 @@ function setTheme(theme, animate = false) {
     if (document.body.classList.contains('dark-mode') === dark) return applyTheme(dark);
     if (!animate || reducedMotion.matches) return applyTheme(dark);
     if (document.startViewTransition) {
-        document.startViewTransition(() => applyTheme(dark));
+        // Ink spreading from the theme button: the new theme is revealed through a soft-edged
+        // circle that grows from the button until it covers the farthest corner.
+        const button = el('theme-toggle').getBoundingClientRect();
+        const x = button.width ? button.left + button.width / 2 : innerWidth / 2;
+        const y = button.height ? button.top + button.height / 2 : innerHeight / 2;
+        const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 64;
+        const root = document.documentElement.style;
+        root.setProperty('--reveal-x', `${x}px`);
+        root.setProperty('--reveal-y', `${y}px`);
+        const transition = document.startViewTransition(() => applyTheme(dark));
+        transition.ready.then(() => {
+            document.documentElement.animate(
+                { '--reveal': ['0px', `${radius}px`] },
+                { duration: 760, easing: 'cubic-bezier(.3, .7, .2, 1)', pseudoElement: '::view-transition-new(root)' }
+            );
+        }).catch(() => {});
         return;
     }
     document.documentElement.classList.add('theme-fading');
@@ -1165,7 +1216,10 @@ el('saved-toggle').onclick = event => {
     else panel.removeAttribute('aria-hidden');
     event.currentTarget.setAttribute('aria-expanded', !panel.inert);
 };
-el('back-to-home').onclick = () => { window.location.hash = ''; };
+el('back-to-home').onclick = () => {
+    history.pushState(null, '', `/${window.location.search}`);
+    routeChanged();
+};
 el('retry-btn').onclick = openRoute;
 el('reset-btn').onclick = () => performCommand({ type: 'reset' });
 el('restart-btn').onclick = () => performCommand({ type: 'restart' });
@@ -1332,12 +1386,15 @@ el('theme-toggle').onclick = () => {
     write('theme', next);
 };
 colors.addEventListener('change', () => setTheme(preferredTheme(), true));
-window.addEventListener('hashchange', () => {
+function routeChanged() {
+    if (currentRoute() === lastRoute) return; // hashchange and popstate can both report one move
     openRoute();
     window.scrollTo(0, 0);
     if (document.fullscreenElement === el('app')) el('app').scrollTop = 0;
-    el(window.location.hash ? 'timer-name-display' : 'create-title').focus({ preventScroll: true });
-});
+    el(currentRoute() ? 'timer-name-display' : 'create-title').focus({ preventScroll: true });
+}
+window.addEventListener('hashchange', routeChanged);
+window.addEventListener('popstate', routeChanged);
 window.addEventListener('offline', () => {
     if (!session?.isLive) return;
     session.online = false;

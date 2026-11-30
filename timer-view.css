@@ -438,50 +438,6 @@
     display: none;
 }
 
-/* Toast: a short confirmation just above the main button (copied, shared), clear of the name. */
-.toast {
-    position: fixed;
-    z-index: 4;
-    inset-block-end: calc(max(1rem, env(safe-area-inset-bottom)) + 6.5rem);
-    inset-inline-start: 50%;
-    display: inline-flex;
-    align-items: center;
-    gap: .5rem;
-    max-inline-size: calc(100vw - 2rem);
-    padding: .625rem 1.125rem .625rem .875rem;
-    border-radius: 999px;
-    background: var(--text);
-    color: var(--bg);
-    font-size: .9375rem;
-    font-weight: 500;
-    line-height: 1.3;
-    box-shadow: var(--shadow-menu);
-    opacity: 0;
-    transform: translate(-50%, .75rem) scale(.96);
-    visibility: hidden;
-    pointer-events: none;
-    transition:
-        opacity var(--motion-exit) var(--ease-in),
-        transform var(--motion-exit) var(--ease-in),
-        visibility var(--motion-exit) allow-discrete;
-}
-
-.toast[data-visible] {
-    opacity: 1;
-    transform: translate(-50%, 0);
-    visibility: visible;
-    transition:
-        opacity 200ms var(--ease-out),
-        transform var(--motion-pop) var(--ease-bounce),
-        visibility 0s;
-}
-
-.toast .icon {
-    inline-size: 1.125rem;
-    block-size: 1.125rem;
-    stroke-width: 2.25;
-}
-
 /* The share icon briefly becomes a check after copying. */
 #share-btn[data-done] {
     color: var(--positive);

@@ -1101,10 +1101,24 @@ input[type="date"].date-native {
 }
 
 /* Theme switch: a cross-fade of the whole page (View Transitions), or colour transitions as a fallback. */
+@property --reveal {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+/* The old theme stays put; the new one shows through a growing, soft-edged circle. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-    animation-duration: 420ms;
-    animation-timing-function: var(--ease-out);
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+    -webkit-mask-image: radial-gradient(circle at var(--reveal-x, 50%) var(--reveal-y, 50%),
+        #000 calc(var(--reveal) - 48px), transparent var(--reveal));
+    mask-image: radial-gradient(circle at var(--reveal-x, 50%) var(--reveal-y, 50%),
+        #000 calc(var(--reveal) - 48px), transparent var(--reveal));
 }
 
 html.theme-fading,

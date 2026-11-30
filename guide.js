@@ -84,13 +84,11 @@ viewport.addEventListener('pointercancel', () => { swipe = null; });
 // Replay the scroll hint on the create screen.
 document.getElementById('guide-replay-hint').addEventListener('click', () => {
     dialog.close();
-    const replay = () => setTimeout(() => playDialHint({ force: true }), 450);
-    if (window.location.hash) {
-        addEventListener('hashchange', replay, { once: true });
-        window.location.hash = '';
-    } else {
-        replay();
+    // From a timer, go home first (the back button knows how), then play it there.
+    if (!document.getElementById('timer-view').classList.contains('hidden')) {
+        document.getElementById('back-to-home').click();
     }
+    setTimeout(() => playDialHint({ force: true }), 450);
 });
 
 go(0, { instant: true });

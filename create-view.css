@@ -71,11 +71,25 @@
 
 /* The dial: hours, minutes and seconds typed straight into large digits. */
 .dial {
-    --dial-size: min(8.5rem, 23cqi);
+    /* Each field is as wide as its digits (about .52em each) plus room for the colon, so the
+       spacing stays even for any number of hour digits; the size shrinks to keep it on one line. */
+    --dial-size: min(8.5rem, calc(100cqi / (.52 * max(6, var(--dial-chars, 6)) + 1.4)));
 
     container-type: inline-size;
+    display: flex;
+    justify-content: center;
     gap: 0;
     inline-size: 100%;
+}
+
+.dial .number-field {
+    flex: 0 0 auto;
+    min-inline-size: 0;
+    padding-inline: calc(var(--dial-size) * .22);
+}
+
+.dial .number-field input {
+    inline-size: calc(var(--dial-size) * (.52 * var(--chars, 2) + .08));
 }
 
 .dial .number-field {

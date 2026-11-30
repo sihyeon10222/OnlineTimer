@@ -78,7 +78,7 @@
                             <div class="visually-hidden" id="duration-label">카운트다운 시간</div>
                             <div class="time-inputs dial" role="group" aria-labelledby="duration-label">
                                 <label class="number-field">
-                                    <input type="number" id="countdown-hours" value="00" min="0" max="99" inputmode="numeric">
+                                    <input type="number" id="countdown-hours" value="00" min="0" max="9999999" inputmode="numeric">
                                     <span>시</span>
                                 </label>
                                 <label class="number-field">
@@ -290,10 +290,7 @@
                 암호 입력하고 조작하기
             </button>
             <p id="timer-feedback" class="feedback timer-feedback" role="status"></p>
-            <div id="toast" class="toast" role="status" aria-live="polite">
-                <svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg>
-                <span id="toast-text"></span>
-            </div>
+            <p id="toast" class="visually-hidden" role="status" aria-live="polite"><span id="toast-text"></span></p>
 
             <div id="timer-menu" class="menu" popover aria-label="타이머 메뉴">
                 <div class="menu-group">

@@ -51,8 +51,13 @@ function step(input, delta) {
     const min = Number(input.min || 0);
     const max = Number(input.max || 59);
     let value = (Number(input.value) || 0) + delta;
-    if (value > max) value = min;
-    if (value < min) value = max;
+    if (input.id === 'countdown-hours') {
+        // Hours have no useful top to wrap to: stop at 0 and at the ceiling.
+        value = Math.min(max, Math.max(min, value));
+    } else {
+        if (value > max) value = min;
+        if (value < min) value = max;
+    }
     commit(input, value, Math.sign(delta));
 }
 
@@ -182,6 +187,20 @@ function syncDial(input, flourish) {
     const previous = overlay.dialValue ?? value;
     setReels(overlay, pad(value), { down: value < previous, flourish });
     overlay.dialValue = value;
+    fitDial(input.closest('.dial'));
+}
+
+// Long hours (e.g. 1,234) need room: each field gets width in proportion to its digits and
+// the digits shrink together so the whole dial still fits on one line.
+function fitDial(dial) {
+    if (!dial) return;
+    let total = 0;
+    for (const field of dial.querySelectorAll('input')) {
+        const chars = Math.max(2, String(Number(field.value) || 0).length);
+        field.closest('.number-field').style.setProperty('--chars', chars);
+        total += chars;
+    }
+    dial.style.setProperty('--dial-chars', total);
 }
 
 const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
@@ -205,6 +224,7 @@ for (const input of document.querySelectorAll('.dial input')) {
     overlay.dialValue = Number(input.value) || 0;
     setReels(overlay, pad(overlay.dialValue), { entrance: true });
 }
+fitDial(document.querySelector('.dial'));
 
 // Show values on a dial's reels at given times without touching the input (used by the hint).
 // `steps` is [[value, atMs], …]. Returns a function that rolls the reels back to the real value.

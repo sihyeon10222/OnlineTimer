@@ -36,6 +36,14 @@ async function copiedShortLink(page, button, original) {
     return url;
 }
 
+// The long private link now lives only in this device's saved list, not in the address bar.
+async function privateLink(page, baseURL) {
+    const hash = await page.evaluate(() => JSON.parse(localStorage.getItem('liveTimers'))[0].hash);
+    return new URL(hash, baseURL).href;
+}
+
+const SHORT_PATH = /\/s\/[A-Za-z0-9_-]{22}$/;
+
 async function menuAction(page, name) {
     await page.locator('#timer-menu-btn').click();
     await page.getByRole('button', { name, exact: true }).click();
@@ -96,12 +104,16 @@ test('two browser contexts share countdown, reconnect, reopen and keep running w
         await controller.locator('#control-pin-input').fill('2468');
         await controller.getByRole('button', { name: '타이머 생성하기' }).click();
         await expect(liveStatus(controller)).toHaveText('실시간 연결됨');
+        // The address bar shows the short view link (no control key), keeping the query.
+        await expect.poll(() => new URL(controller.url()).pathname).toMatch(SHORT_PATH);
         const actualAddress = new URL(controller.url());
         expect(actualAddress.searchParams.get('source')).toBe('verification');
-        actualAddress.search = '';
-        const controlUrl = actualAddress.href;
+        expect(actualAddress.hash).toBe('');
+        const controlUrl = await privateLink(controller, baseURL);
+        expect(controller.url()).not.toContain(new URL(controlUrl).hash.split('/').pop());
         await expect(controller.locator('#control-pin-input')).toHaveValue('');
         const viewUrl = await copiedShortLink(controller, '#share-btn', viewLink(controlUrl));
+        expect(new URL(viewUrl).pathname).toBe(actualAddress.pathname);
         await viewer.goto(viewUrl);
         await expect(liveStatus(viewer)).toContainText('보기 전용');
         await expect(viewer.locator('#timer-name-display')).toHaveText('함께 보는 타이머');
@@ -159,9 +171,14 @@ test('two browser contexts share countdown, reconnect, reopen and keep running w
         await reopened.goto(baseURL);
         await reopened.getByRole('link', { name: /함께 보는 타이머/ }).click();
         await expect(liveStatus(reopened)).toHaveText('실시간 연결됨');
+        // On the creator's own device the view link (or a reload) restores control.
+        await reopened.goto(viewUrl);
+        await expect(liveStatus(reopened)).toHaveText('실시간 연결됨');
+        await expect(reopened.locator('#controls')).toBeVisible();
+        await reopened.reload();
+        await expect(liveStatus(reopened)).toHaveText('실시간 연결됨');
         await reopened.goto(viewLink(controlUrl));
-        await expect(liveStatus(reopened)).toContainText('보기 전용');
-        await expect(reopened.locator('#controls')).toBeHidden();
+        await expect(liveStatus(reopened)).toHaveText('실시간 연결됨');
     } finally {
         await viewerContext.close();
         await controllerContext.close();
@@ -181,7 +198,8 @@ test('the deadline passcode works on another device and viewers only receive the
         await creator.locator('#control-pin-input').fill('90210');
         await creator.getByRole('button', { name: '타이머 생성하기' }).click();
         await expect(liveStatus(creator)).toHaveText('실시간 연결됨');
-        const manageUrl = creator.url();
+        await expect.poll(() => new URL(creator.url()).pathname).toMatch(SHORT_PATH);
+        const manageUrl = await privateLink(creator, baseURL);
         expect(manageUrl).toContain('/manage/');
         await viewer.goto(viewLink(manageUrl));
         await expect(liveStatus(viewer)).toContainText('보기 전용');
@@ -343,7 +361,7 @@ test('deleting a timer you created removes it from the server for everyone', asy
         await creator.locator('#timer-name-input').fill('지울 타이머');
         await creator.getByRole('button', { name: '타이머 생성하기' }).click();
         await expect(liveStatus(creator)).toHaveText('실시간 연결됨');
-        const viewUrl = await copiedShortLink(creator, '#share-btn', viewLink(creator.url()));
+        const viewUrl = await copiedShortLink(creator, '#share-btn', viewLink(await privateLink(creator, baseURL)));
         const viewer = await other.newPage();
         await viewer.goto(viewUrl);
         await expect(liveStatus(viewer)).toContainText('보기 전용');
