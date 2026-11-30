@@ -54,7 +54,8 @@ export async function GET(request) {
     } catch {
         // The app page could not be read: previews still get the tags; people are sent on.
         const target = valid ? `/#s/${code}` : '/';
-        html = `<!doctype html><html lang="ko"><head><meta charset="utf-8">\n    ${tags}\n    <script>location.replace(${JSON.stringify(target)})</script></head><body></body></html>`;
+        // A meta refresh, not an inline script: the Content-Security-Policy blocks inline scripts.
+        html = `<!doctype html><html lang="ko"><head><meta charset="utf-8">\n    ${tags}\n    <meta http-equiv="refresh" content="0;url=${escape(target)}"></head><body></body></html>`;
     }
     return new Response(html, {
         headers: {
