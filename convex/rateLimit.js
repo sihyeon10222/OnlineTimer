@@ -5,9 +5,13 @@
 import { ConvexError } from 'convex/values';
 
 export const LIMITS = {
-    // New rows anyone can add: far above normal use, low enough that junk piles up slowly.
-    create: { rate: 120, periodMs: 60_000, burst: 300 },
-    snapshot: { rate: 120, periodMs: 60_000, burst: 300 },
+    // New rows. Per-IP limits sit in front of these (the Vercel firewall on /api/gate); these
+    // global caps are the backstop that keeps the free plan's storage and writes safe even if
+    // many addresses join in. A day's worth stays a few MB at most.
+    create: { rate: 30, periodMs: 60_000, burst: 60 },
+    createDaily: { rate: 3000, periodMs: 86_400_000, burst: 3000 },
+    snapshot: { rate: 30, periodMs: 60_000, burst: 60 },
+    snapshotDaily: { rate: 3000, periodMs: 86_400_000, burst: 3000 },
     // One timer: quick clicking is fine, a script hammering it is not.
     share: { rate: 30, periodMs: 60_000, burst: 30 },
     apply: { rate: 5, periodMs: 1_000, burst: 20 },
@@ -24,6 +28,17 @@ export function takeToken(bucket, { rate, periodMs, burst }, now) {
     const tokens = bucket ? Math.min(burst, bucket.tokens + elapsed * rate / periodMs) : burst;
     if (tokens < 1) return { ok: false, retryAt: now + Math.ceil((1 - tokens) * periodMs / rate) };
     return { ok: true, tokens: tokens - 1 };
+}
+
+// Writes that add rows must come through the site's own /api/gate function, which the Vercel
+// firewall rate-limits per IP. It proves itself with a secret shared through the WRITE_GATE_SECRET
+// environment variable. Without the variable (local development) the check is off.
+export function checkGate(gate) {
+    const secret = process.env.WRITE_GATE_SECRET;
+    if (!secret) return;
+    let diff = typeof gate === 'string' && gate.length === secret.length ? 0 : 1;
+    for (let i = 0; i < secret.length; i += 1) diff |= secret.charCodeAt(i) ^ (gate?.charCodeAt?.(i) ?? 0);
+    if (diff) throw new ConvexError('forbidden');
 }
 
 export async function consume(ctx, name, scope = '') {

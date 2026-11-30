@@ -37,7 +37,7 @@ function withTimeout(promise) {
 }
 
 let cachedUrl;
-async function convexUrl(origin) {
+export async function convexUrl(origin) {
     const fromEnv = process.env.VITE_CONVEX_URL || process.env.CONVEX_URL;
     if (fromEnv) return fromEnv;
     // Production deploy keys name the deployment: "prod:happy-otter-123|…".

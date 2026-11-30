@@ -49,7 +49,33 @@ export function parseShareHash(hash) {
     return hash.startsWith('#s/') && SHARE_CODE.test(code) ? code : null;
 }
 
+// Calls that add rows go through the site's /api/gate function so the Vercel firewall can limit
+// them per IP. The Vite dev server has no /api functions, so development calls Convex directly
+// (the local backend does not ask for the gate secret).
+async function gated(fn, args, direct) {
+    if (import.meta.env.DEV) return direct();
+    let response;
+    try {
+        response = await fetch('/api/gate', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ fn, args }),
+            signal: AbortSignal.timeout(8000)
+        });
+    } catch {
+        throw new Error('unavailable');
+    }
+    // The firewall answers 429 with no JSON body.
+    if (response.status === 429) throw Object.assign(new Error('rateLimited'), { data: 'rateLimited' });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(body.error ?? 'unavailable'), { data: body.error ?? 'unavailable' });
+    return body.value;
+}
+
 export function createShareLink(destination) {
+    if ('snapshot' in destination) {
+        return gated('snapshot', { destination }, () => http().mutation(api.share, { destination }));
+    }
     return http().mutation(api.share, { destination });
 }
 
@@ -58,7 +84,7 @@ export function resolveShareLink(code) {
 }
 
 export function createLiveTimer(args) {
-    return http().mutation(api.create, args);
+    return gated('create', args, () => http().mutation(api.create, args));
 }
 
 export function changeLiveTimer(args) {

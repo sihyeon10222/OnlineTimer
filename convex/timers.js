@@ -3,7 +3,7 @@ import { ConvexError, v } from 'convex/values';
 import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, ROOM_ID, SHARE_CODE, createTimerState, isDateTime, transitionTimer } from '../timer-model.js';
 import { mode, phase } from './schema.js';
 import { decodeSnapshot } from '../legacy.js';
-import { ROOM_LIMITS, consume } from './rateLimit.js';
+import { ROOM_LIMITS, checkGate, consume } from './rateLimit.js';
 
 const access = { roomId: v.string(), key: v.string() };
 const PIN_ATTEMPTS = 5;
@@ -92,16 +92,19 @@ export const share = mutation({
         destination: v.union(
             v.object({ roomId: v.string(), key: v.optional(v.string()) }),
             v.object({ snapshot: v.string(), nonce: v.string() })
-        )
+        ),
+        gate: v.optional(v.string())
     },
-    handler: async (ctx, { destination }) => {
+    handler: async (ctx, { destination, gate }) => {
         if ('snapshot' in destination) {
+            checkGate(gate);
             const { snapshot, nonce } = destination;
             capped(nonce);
             if (snapshot.length > MAX_SNAPSHOT || !ROOM_ID.test(nonce) || !decodeSnapshot(snapshot, Date.now())) {
                 throw new ConvexError('invalid');
             }
             await consume(ctx, 'snapshot');
+            await consume(ctx, 'snapshotDaily');
             return saveShare(ctx, { role: 'snapshot', snapshot }, `share:snapshot:${nonce}:${snapshot}`);
         }
 
@@ -164,9 +167,11 @@ export const create = mutation({
             valueMs: v.number(),
             anchorAt: v.number(),
             startedAt: v.number()
-        }))
+        })),
+        gate: v.optional(v.string())
     },
-    handler: async (ctx, { roomId, key, name, mode, pin, durationMs, targetAt, seed }) => {
+    handler: async (ctx, { roomId, key, name, mode, pin, durationMs, targetAt, seed, gate }) => {
+        checkGate(gate);
         capped(roomId, key, pin);
         if (!ROOM_ID.test(roomId) || !ACCESS_KEY.test(key) || name.length > MAX_NAME
             || /\p{Cc}/u.test(name)) throw new ConvexError('invalid');
@@ -179,6 +184,7 @@ export const create = mutation({
             return clientTimer(previous);
         }
         await consume(ctx, 'create');
+        await consume(ctx, 'createDaily');
 
         const now = Date.now();
         if (mode === 'duration' && (!Number.isInteger(durationMs) || durationMs < 1000 || durationMs > MAX_DURATION_MS)) {

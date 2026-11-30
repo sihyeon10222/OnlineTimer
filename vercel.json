@@ -1,7 +1,7 @@
 {
     "framework": "vite",
     "outputDirectory": "dist",
-    "buildCommand": "convex deploy --cmd-url-env-var-name VITE_CONVEX_URL --cmd 'npm run build'",
+    "buildCommand": "convex deploy --cmd-url-env-var-name VITE_CONVEX_URL --cmd 'npm run build' && if [ -n \"$WRITE_GATE_SECRET\" ]; then printf %s \"$WRITE_GATE_SECRET\" | npx convex env set WRITE_GATE_SECRET --force; fi",
     "rewrites": [
         {
             "source": "/s/:code",
@@ -14,6 +14,9 @@
             "maxDuration": 10
         },
         "api/share.js": {
+            "maxDuration": 10
+        },
+        "api/gate.js": {
             "maxDuration": 10
         }
     },
