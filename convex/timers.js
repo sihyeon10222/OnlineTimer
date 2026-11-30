@@ -1,10 +1,12 @@
 import { mutationGeneric as mutation, queryGeneric as query } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
-import { ACCESS_KEY, MAX_DURATION_MS, ROOM_ID, SHARE_CODE, createTimerState, isDateTime, transitionTimer } from '../timer-model.js';
+import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, ROOM_ID, SHARE_CODE, createTimerState, isDateTime, transitionTimer } from '../timer-model.js';
 import { mode, phase } from './schema.js';
 import { decodeSnapshot } from '../legacy.js';
 
 const access = { roomId: v.string(), key: v.string() };
+const PIN_ATTEMPTS = 5;
+const PIN_LOCK_MS = 10 * 60 * 1000;
 
 function findTimer(ctx, roomId) {
     return ctx.db.query('timers').withIndex('by_room', index => index.eq('roomId', roomId)).unique();
@@ -13,6 +15,11 @@ function findTimer(ctx, roomId) {
 function publicTimer(timer) {
     const { roomId, revision, name, mode, durationMs, targetAt, phase, valueMs, anchorAt, startedAt } = timer;
     return { roomId, revision, name, mode, durationMs, targetAt, phase, valueMs, anchorAt, startedAt };
+}
+
+// What clients see: the public state plus whether a passcode can unlock control. Never stored.
+function clientTimer(timer, stored = timer) {
+    return { ...publicTimer(timer), hasPin: Boolean(stored.pinHash) };
 }
 
 async function digest(value) {
@@ -27,14 +34,20 @@ function shareByHash(ctx, codeHash) {
     return ctx.db.query('shareLinks').withIndex('by_code', index => index.eq('codeHash', codeHash)).unique();
 }
 
+function hashPin(roomId, pin) {
+    return hashKey(`pin:${roomId}:${pin}`);
+}
+
 async function matchingTimer(ctx, { roomId, key }) {
     if (!ROOM_ID.test(roomId)) return null;
     if (SHARE_CODE.test(key)) {
         const link = await shareByHash(ctx, await hashKey(key));
         const target = link?.target;
-        return target?.roomId === roomId && (target.role === 'control' || target.role === 'manage')
-            ? findTimer(ctx, roomId)
-            : null;
+        if (target?.roomId !== roomId || (target.role !== 'control' && target.role !== 'manage')) return null;
+        const timer = await findTimer(ctx, roomId);
+        // Grants issued for a passcode end when the passcode is changed or removed.
+        if (timer && target.pinVersion !== undefined && target.pinVersion !== timer.pinVersion) return null;
+        return timer;
     }
 
     if (!ACCESS_KEY.test(key)) return null;
@@ -53,7 +66,9 @@ async function saveShare(ctx, target, seed) {
     const existing = await shareByHash(ctx, codeHash);
     if (!existing) await ctx.db.insert('shareLinks', { codeHash, target });
     else if (existing.target.role !== target.role || existing.target.roomId !== target.roomId
-        || existing.target.snapshot !== target.snapshot) throw new ConvexError('collision');
+        || existing.target.snapshot !== target.snapshot || existing.target.pinVersion !== target.pinVersion) {
+        throw new ConvexError('collision');
+    }
     return code;
 }
 
@@ -77,6 +92,7 @@ export const share = mutation({
         if (!timer) throw new ConvexError('forbidden');
 
         if (key && SHARE_CODE.test(key)) return key;
+        // Owners share the view link; control is handed out by passcode.
         const role = key ? privateRole(timer) : 'view';
         return saveShare(ctx, { role, roomId }, `share:${role}:${roomId}:${key ?? ''}`);
     }
@@ -94,7 +110,7 @@ export const get = query({
     args: { roomId: v.string() },
     handler: async (ctx, { roomId }) => {
         const timer = ROOM_ID.test(roomId) ? await findTimer(ctx, roomId) : null;
-        return timer ? publicTimer(timer) : null;
+        return timer ? clientTimer(timer) : null;
     }
 });
 
@@ -119,6 +135,7 @@ export const create = mutation({
         ...access,
         name: v.string(),
         mode,
+        pin: v.optional(v.string()),
         durationMs: v.optional(v.number()),
         targetAt: v.optional(v.number()),
         seed: v.optional(v.object({
@@ -128,14 +145,15 @@ export const create = mutation({
             startedAt: v.number()
         }))
     },
-    handler: async (ctx, { roomId, key, name, mode, durationMs, targetAt, seed }) => {
+    handler: async (ctx, { roomId, key, name, mode, pin, durationMs, targetAt, seed }) => {
         if (!ROOM_ID.test(roomId) || !ACCESS_KEY.test(key) || name.length > 30) throw new ConvexError('invalid');
+        if (pin !== undefined && !CONTROL_PIN.test(pin)) throw new ConvexError('invalidPin');
 
         const accessHash = await hashKey(key);
         const previous = await findTimer(ctx, roomId);
         if (previous) {
             if (previous.accessHash !== accessHash) throw new ConvexError('collision');
-            return publicTimer(previous);
+            return clientTimer(previous);
         }
 
         const now = Date.now();
@@ -158,8 +176,9 @@ export const create = mutation({
         }
 
         const timer = { ...state, roomId, accessHash, revision: 0 };
+        if (pin !== undefined) Object.assign(timer, { pinHash: await hashPin(roomId, pin), pinVersion: 1 });
         await ctx.db.insert('timers', timer);
-        return publicTimer(timer);
+        return clientTimer(timer);
     }
 });
 
@@ -177,18 +196,85 @@ export const apply = mutation({
         const timer = await matchingTimer(ctx, args);
         if (!timer) throw new ConvexError('forbidden');
         if (timer.revision !== args.expectedRevision) {
-            return { applied: false, reason: 'conflict', timer: publicTimer(timer) };
+            return { applied: false, reason: 'conflict', timer: clientTimer(timer) };
         }
 
         const now = Date.now();
         const next = transitionTimer(publicTimer(timer), args.command, now);
         if (!next) {
             const reason = args.command.type === 'setDeadline' && timer.mode === 'deadline' ? 'futureRequired' : 'invalidAction';
-            return { applied: false, reason, timer: publicTimer(timer) };
+            return { applied: false, reason, timer: clientTimer(timer) };
         }
 
         next.revision += 1;
         await ctx.db.patch(timer._id, next);
-        return { applied: true, timer: next };
+        return { applied: true, timer: clientTimer(next, timer) };
+    }
+});
+
+// Owner only (the creator's private key): set, change or remove the control passcode.
+export const setPin = mutation({
+    args: { ...access, pin: v.union(v.string(), v.null()) },
+    handler: async (ctx, { roomId, key, pin }) => {
+        if (!ACCESS_KEY.test(key)) throw new ConvexError('forbidden');
+        const timer = await matchingTimer(ctx, { roomId, key });
+        if (!timer) throw new ConvexError('forbidden');
+        if (pin !== null && !CONTROL_PIN.test(pin)) throw new ConvexError('invalidPin');
+        await ctx.db.patch(timer._id, {
+            pinHash: pin === null ? undefined : await hashPin(roomId, pin),
+            pinVersion: (timer.pinVersion ?? 0) + 1,
+            pinFailures: 0,
+            pinLockedUntil: undefined
+        });
+        return { hasPin: pin !== null };
+    }
+});
+
+// Anyone with the view link: trade the passcode for a control link. Failures are counted and
+// returned (not thrown) so the count is saved; five misses lock the room for ten minutes.
+export const unlock = mutation({
+    args: { roomId: v.string(), pin: v.string() },
+    handler: async (ctx, { roomId, pin }) => {
+        const timer = ROOM_ID.test(roomId) ? await findTimer(ctx, roomId) : null;
+        if (!timer) return { ok: false, reason: 'missing' };
+        if (!timer.pinHash) return { ok: false, reason: 'noPin' };
+        const now = Date.now();
+        if (timer.pinLockedUntil && timer.pinLockedUntil > now) {
+            return { ok: false, reason: 'locked', retryAt: timer.pinLockedUntil };
+        }
+        if (!CONTROL_PIN.test(pin) || timer.pinHash !== await hashPin(roomId, pin)) {
+            const failures = (timer.pinLockedUntil ? 0 : timer.pinFailures ?? 0) + 1;
+            if (failures >= PIN_ATTEMPTS) {
+                const retryAt = now + PIN_LOCK_MS;
+                await ctx.db.patch(timer._id, { pinFailures: 0, pinLockedUntil: retryAt });
+                return { ok: false, reason: 'locked', retryAt };
+            }
+            await ctx.db.patch(timer._id, { pinFailures: failures, pinLockedUntil: undefined });
+            return { ok: false, reason: 'wrong', remaining: PIN_ATTEMPTS - failures };
+        }
+        if (timer.pinFailures || timer.pinLockedUntil) {
+            await ctx.db.patch(timer._id, { pinFailures: 0, pinLockedUntil: undefined });
+        }
+        const role = privateRole(timer);
+        const target = { role, roomId, pinVersion: timer.pinVersion };
+        const code = await saveShare(ctx, target, `share:pin:${roomId}:${timer.pinVersion}:${timer.accessHash}`);
+        return { ok: true, code, role };
+    }
+});
+
+// Owner only: delete the timer and every link that points at it. Viewers then see "missing".
+export const remove = mutation({
+    args: access,
+    handler: async (ctx, { roomId, key }) => {
+        if (!ACCESS_KEY.test(key)) throw new ConvexError('forbidden');
+        const timer = await matchingTimer(ctx, { roomId, key });
+        if (!timer) {
+            if (!ROOM_ID.test(roomId) || await findTimer(ctx, roomId)) throw new ConvexError('forbidden');
+            return { removed: false };
+        }
+        const links = await ctx.db.query('shareLinks').withIndex('by_room', index => index.eq('target.roomId', roomId)).collect();
+        for (const link of links) await ctx.db.delete(link._id);
+        await ctx.db.delete(timer._id);
+        return { removed: true };
     }
 });

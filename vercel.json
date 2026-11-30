@@ -1,5 +1,13 @@
 {
     "framework": "vite",
     "outputDirectory": "dist",
-    "buildCommand": "convex deploy --cmd-url-env-var-name VITE_CONVEX_URL --cmd 'npm run build'"
+    "buildCommand": "convex deploy --cmd-url-env-var-name VITE_CONVEX_URL --cmd 'npm run build'",
+    "rewrites": [
+        { "source": "/s/:code", "destination": "/api/share?code=:code" }
+    ],
+    "functions": {
+        "api/og.js": {
+            "includeFiles": "node_modules/@fontsource/{ibm-plex-sans-kr,archivo-narrow}/**"
+        }
+    }
 }
