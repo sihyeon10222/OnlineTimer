@@ -39,28 +39,46 @@ function withTags(html, tags) {
         .replace(/<head>/i, `<head>\n    ${tags}`);
 }
 
+// The app page is the same for every request until the next deploy, so a warm instance reads it
+// once a minute instead of fetching itself on every link preview.
+const PAGE_TTL_MS = 60_000;
+let page;
+
+async function appPage(origin) {
+    if (page && page.origin === origin && Date.now() - page.at < PAGE_TTL_MS) return page.html;
+    const response = await fetch(new URL('/index.html', origin), { signal: AbortSignal.timeout(3000) });
+    if (!response.ok) throw new Error(String(response.status));
+    const html = await response.text();
+    page = { origin, html, at: Date.now() };
+    return html;
+}
+
 export async function GET(request) {
     const origin = requestOrigin(request);
     const code = new URL(request.url).searchParams.get('code') ?? '';
     const valid = SHARE_CODE.test(code);
-    const card = (valid && await loadCard(code, origin).catch(() => null)) || DEFAULT_CARD;
+    const loaded = valid ? await loadCard(code, origin).catch(() => null) : null;
+    const card = loaded || DEFAULT_CARD;
     const tags = metaTags(card, origin, valid ? code : '');
 
     let html;
     try {
-        const response = await fetch(new URL('/index.html', origin), { signal: AbortSignal.timeout(3000) });
-        if (!response.ok) throw new Error(String(response.status));
-        html = withTags(await response.text(), tags);
+        html = withTags(await appPage(origin), tags);
     } catch {
         // The app page could not be read: previews still get the tags; people are sent on.
         const target = valid ? `/#s/${code}` : '/';
         // A meta refresh, not an inline script: the Content-Security-Policy blocks inline scripts.
         html = `<!doctype html><html lang="ko"><head><meta charset="utf-8">\n    ${tags}\n    <meta http-equiv="refresh" content="0;url=${escape(target)}"></head><body></body></html>`;
     }
+    // A live timer's page changes as it runs; a code that is malformed or unknown never will, so
+    // repeats of it are answered from the CDN without running this function.
+    const cache = loaded ? 'public, max-age=0, s-maxage=30, stale-while-revalidate=300'
+        : valid ? 'public, max-age=0, s-maxage=60, stale-while-revalidate=300'
+        : 'public, max-age=0, s-maxage=86400, stale-while-revalidate=86400';
     return new Response(html, {
         headers: {
             'content-type': 'text/html; charset=utf-8',
-            'cache-control': 'public, max-age=0, s-maxage=30, stale-while-revalidate=300'
+            'cache-control': cache
         }
     });
 }

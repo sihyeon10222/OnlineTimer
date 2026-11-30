@@ -72,3 +72,23 @@ test('countdowns go up to 9,999,999:59:59 and still end at a valid time', () => 
     assert.equal(reading.valueMs, MAX_DURATION_MS - 1000);
     assert.ok(Number.isSafeInteger(reading.endAt) && !Number.isNaN(new Date(reading.endAt).getTime()));
 });
+
+test('token bucket allows a burst, refuses beyond it and refills over time', async () => {
+    const { takeToken } = await import('../convex/rateLimit.js');
+    const limit = { rate: 5, periodMs: 1000, burst: 3 };
+    let bucket = null;
+    for (let i = 0; i < 3; i += 1) {
+        const result = takeToken(bucket, limit, now);
+        assert.equal(result.ok, true);
+        bucket = { tokens: result.tokens, updatedAt: now };
+    }
+    const refused = takeToken(bucket, limit, now);
+    assert.equal(refused.ok, false);
+    assert.equal(refused.retryAt, now + 200);
+    assert.equal(takeToken(bucket, limit, now + 199).ok, false);
+    assert.equal(takeToken(bucket, limit, now + 200).ok, true);
+    // A long idle period refills only up to the burst size.
+    assert.equal(takeToken(bucket, limit, now + 60_000).tokens, 2);
+    // A clock that moves backwards never adds tokens.
+    assert.equal(takeToken(bucket, limit, now - 5000).ok, false);
+});

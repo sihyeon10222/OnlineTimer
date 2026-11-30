@@ -26,26 +26,41 @@ export function clockText(valueMs) {
     return days ? `${group.format(days)}일 ${time}` : time;
 }
 
+// Previews must answer quickly even when the backend is slow, so one function call can never be
+// held open for long (each second it runs is billed).
+const BACKEND_TIMEOUT_MS = 2500;
+
+function withTimeout(promise) {
+    let timer;
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), BACKEND_TIMEOUT_MS); });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+let cachedUrl;
 async function convexUrl(origin) {
     const fromEnv = process.env.VITE_CONVEX_URL || process.env.CONVEX_URL;
     if (fromEnv) return fromEnv;
     // Production deploy keys name the deployment: "prod:happy-otter-123|…".
     const deployment = /^prod:([a-z0-9-]+)\|/.exec(process.env.CONVEX_DEPLOY_KEY ?? '')?.[1];
     if (deployment) return `https://${deployment}.convex.cloud`;
-    // The build writes the URL it used next to the site (see vite.config.js).
-    const response = await fetch(new URL('/convex.json', origin), { signal: AbortSignal.timeout(3000) });
-    return (await response.json()).url;
+    // The build writes the URL it used next to the site (see vite.config.js). It does not change
+    // while this instance runs, so read it once.
+    if (cachedUrl) return cachedUrl;
+    const response = await fetch(new URL('/convex.json', origin), { signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS) });
+    const { url } = await response.json();
+    if (typeof url === 'string' && /^https:\/\/[a-z0-9-]+\.convex\.cloud\/?$/.test(url)) cachedUrl = url;
+    return url;
 }
 
 export async function loadCard(code, origin) {
     if (!SHARE_CODE.test(code ?? '')) return null;
     const client = new ConvexHttpClient(await convexUrl(origin), { logger: false });
-    const target = await client.query(makeFunctionReference('timers:resolveShare'), { code });
+    const target = await withTimeout(client.query(makeFunctionReference('timers:resolveShare'), { code }));
     if (!target) return null;
     const now = Date.now();
     const timer = target.role === 'snapshot'
         ? decodeSnapshot(target.snapshot, now)
-        : await client.query(makeFunctionReference('timers:get'), { roomId: target.roomId });
+        : await withTimeout(client.query(makeFunctionReference('timers:get'), { roomId: target.roomId }));
     if (!timer) return null;
 
     const reading = timerReading(timer, now);
