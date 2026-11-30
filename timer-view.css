@@ -5,7 +5,7 @@
 
 .timer-page {
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
     justify-items: center;
     gap: clamp(.5rem, 1.5vh, 1rem);
     min-block-size: calc(100dvh - max(1rem, env(safe-area-inset-bottom)));
@@ -385,14 +385,57 @@
     content: attr(data-strip);
 }
 
-/* Unit switch sits under the name, small and centred. */
-.timer-heading .display-mode-container {
+/* Unit switch sits right under the digits, small and centred. */
+.timer-face .display-mode-container {
     inline-size: min(100%, 13rem);
-    margin-block-start: .5rem;
 }
 
-.timer-heading .display-mode-container button {
+.timer-face .display-mode-container button {
     font-size: .8125rem;
+}
+
+/* Bottom row: the main button centred, the theme button at the right. */
+.timer-bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: .5rem;
+    inline-size: 100%;
+}
+
+.timer-bottom > .timer-controls {
+    grid-column: 2;
+    inline-size: auto;
+}
+
+.timer-bottom > .theme-slot {
+    grid-column: 3;
+    justify-self: end;
+    margin-inline-end: -.5rem;
+}
+
+@media (max-width: 30rem) {
+    .timer-bottom {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .timer-bottom > .timer-controls {
+        grid-column: 1;
+        inline-size: 100%;
+    }
+
+    .timer-bottom > .theme-slot {
+        grid-column: 2;
+    }
+}
+
+/* Under the button: when it ends (or started). */
+.timer-bottom + .timer-info {
+    margin-block-start: -.25rem;
+}
+
+#app:fullscreen :is(#display-modes, .theme-slot) {
+    display: none;
 }
 
 /* Toast: a short confirmation just above the main button (copied, shared), clear of the name. */

@@ -1,6 +1,8 @@
 /* Create screen: one centred column, the time itself is the input. */
 .landing {
     display: grid;
+    grid-template-rows: auto auto 1fr;
+    min-block-size: calc(100dvh - 3.75rem - max(clamp(1.5rem, 5vw, 3rem), env(safe-area-inset-bottom)));
     justify-items: center;
     gap: clamp(2.5rem, 7vw, 4.5rem);
     padding-block-start: clamp(.5rem, 4vh, 3rem);
@@ -417,4 +419,11 @@
 .preset-reset .icon {
     inline-size: 1rem;
     block-size: 1rem;
+}
+
+/* Theme button: bottom-right of the page. */
+.landing-theme-slot {
+    align-self: end;
+    justify-self: end;
+    margin-inline-end: -.5rem;
 }

@@ -26,7 +26,8 @@ const SAMPLES = 120;
 const LAUNCH = 1.3; // starting speed, in distances per natural period: the reel is already moving
 const MAX_BLUR = 0.035; // em, at full spinning speed
 
-// x'' = −(x − 1) − 2ζx', x(0) = 0, x'(0) = LAUNCH. Returns evenly spaced samples until at rest.
+// x'' = −(x − 1) − 2ζx', x(0) = 0, x'(0) = LAUNCH. Samples until the motion is visibly over
+// (within 0.3% and nearly still); the tail below that is handled by `land` instead of simulated.
 function simulate(zeta) {
     const dt = 0.005;
     const samples = [0];
@@ -36,9 +37,22 @@ function simulate(zeta) {
         v += (-(x - 1) - 2 * zeta * v) * dt;
         x += v * dt;
         samples.push(x);
-        if (t > 1 && Math.abs(x - 1) < 4e-4 && Math.abs(v) < 4e-4) break;
+        if (t > 1 && Math.abs(x - 1) < 3e-3 && Math.abs(v) < 6e-3) break;
     }
     return samples;
+}
+
+const smoothstep = u => u * u * (3 - 2 * u);
+// A spring never quite arrives: its leftover offset, times a long distance, used to crawl at
+// sub-pixel speed and then snap a few pixels in the last frame. Fade that leftover out over the
+// last 40% so the curve reaches exactly 1, with zero speed, at the end.
+function land(curve) {
+    const from = Math.floor(curve.length * 0.6);
+    return curve.map((x, index) => {
+        if (index < from) return x;
+        const fade = smoothstep((index - from) / (curve.length - 1 - from));
+        return 1 - (1 - x) * (1 - fade);
+    });
 }
 
 const curves = new Map();
@@ -55,8 +69,8 @@ function springCurve(fraction) {
         const overshoot = Math.max(...samples) - 1;
         if (overshoot > fraction) low = zeta; else high = zeta;
     }
-    const curve = Array.from({ length: SAMPLES + 1 }, (_, index) =>
-        index === SAMPLES ? 1 : samples[Math.round(index / SAMPLES * (samples.length - 1))]);
+    const curve = land(Array.from({ length: SAMPLES + 1 }, (_, index) =>
+        samples[Math.round(index / SAMPLES * (samples.length - 1))]));
     curves.set(key, curve);
     return curve;
 }

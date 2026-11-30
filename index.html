@@ -54,10 +54,6 @@
     <div id="app">
         <header class="site-header">
             <a class="brand" href="#" aria-label="Online Timer 홈">Online Timer</a>
-            <button id="theme-toggle" class="icon-btn" type="button" aria-label="어두운 테마" aria-pressed="false" data-tooltip="테마 전환">
-                <svg id="theme-icon-sun" class="icon" aria-hidden="true"><use href="#icon-sun"/></svg>
-                <svg id="theme-icon-moon" class="icon" aria-hidden="true"><use href="#icon-moon"/></svg>
-            </button>
         </header>
 
         <!-- Landing View -->
@@ -221,6 +217,12 @@
                     </li>
                 </template>
             </section>
+            <div class="theme-slot landing-theme-slot" id="landing-theme-slot">
+                <button id="theme-toggle" class="icon-btn" type="button" aria-label="어두운 테마" aria-pressed="false" data-tooltip="테마 전환">
+                <svg id="theme-icon-sun" class="icon" aria-hidden="true"><use href="#icon-sun"/></svg>
+                <svg id="theme-icon-moon" class="icon" aria-hidden="true"><use href="#icon-moon"/></svg>
+            </button>
+            </div>
         </main>
 
         <main id="timer-view" class="view timer-page hidden" aria-labelledby="timer-name-display">
@@ -247,22 +249,22 @@
                     <span id="timer-type-label" class="timer-type-label" role="status"></span>
                     <span id="timer-status" class="timer-status" role="status"></span>
                 </p>
+            </header>
+
+            <section class="timer-face" aria-label="타이머 표시">
+                <div id="timer-display" class="timer-display" role="timer" aria-label="시간 불러오는 중">–:––:––</div>
                 <div id="display-modes" class="segmented pills display-mode-container" role="group" aria-label="시간 표시 단위">
                         <button id="mode-normal-btn" class="mode-btn" type="button" aria-pressed="true" aria-controls="timer-display">일반</button>
                         <button id="mode-minutes-btn" class="mode-btn" type="button" aria-pressed="false" aria-controls="timer-display">분</button>
                         <button id="mode-seconds-btn" class="mode-btn" type="button" aria-pressed="false" aria-controls="timer-display">초</button>
                     </div>
-            </header>
-
-            <section class="timer-face" aria-label="타이머 표시">
-                <div id="timer-display" class="timer-display" role="timer" aria-label="시간 불러오는 중">–:––:––</div>
-                <p id="timer-info" class="timer-info hidden"></p>
                 <button id="retry-btn" class="secondary-btn hidden" type="button">
                     <svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>
                     다시 연결
                 </button>
             </section>
 
+            <div class="timer-bottom">
             <div id="controls" class="timer-controls" role="group" aria-label="타이머 조작">
                 <button id="toggle-btn" class="primary-btn" type="button">
                     <svg class="icon" aria-hidden="true"><use id="toggle-icon" href="#icon-play"/></svg>
@@ -273,6 +275,9 @@
                     종료 시점 변경
                 </button>
             </div>
+            <div class="theme-slot" id="timer-theme-slot"></div>
+            </div>
+            <p id="timer-info" class="timer-info hidden"></p>
             <button id="unlock-btn" class="secondary-btn unlock-cta hidden" type="button">
                 <svg class="icon" aria-hidden="true"><use href="#icon-key"/></svg>
                 암호 입력하고 조작하기
@@ -293,8 +298,6 @@
                         <svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>
                         <span>다시 시작</span>
                     </button>
-                </div>
-                <div class="menu-group">
                     <button id="pin-btn" class="menu-item hidden" type="button">
                         <svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg>
                         <span id="pin-label">조작 암호 설정</span>

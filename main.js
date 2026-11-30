@@ -304,6 +304,8 @@ function openRoute() {
     session = null;
     show('landing-view', !hash);
     show('timer-view', Boolean(hash));
+    // One theme button, placed bottom-right of whichever screen is showing.
+    el(hash ? 'timer-theme-slot' : 'landing-theme-slot').append(el('theme-toggle'));
     if (!hash) {
         if (document.fullscreenElement === el('app')) void document.exitFullscreen().catch(() => {});
         renderLists(true);
@@ -1295,8 +1297,11 @@ document.addEventListener('fullscreenchange', () => {
 el('alarm-btn').onclick = toggleAlarm;
 for (const mode of displayModes) {
     el(`mode-${mode}-btn`).onclick = () => {
+        if (mode === displayMode) return;
         setDisplayMode(mode);
-        // Redraw now so the clock never shows the previous unit's layout for a frame.
+        // The clock is rebuilt in the new unit: spin it in like on entry, and redraw now so the
+        // previous unit's layout never shows for a frame.
+        if (session) session.reelsShown = false;
         renderFrame();
     };
 }
