@@ -9,6 +9,9 @@ const api = {
     authorize: makeFunctionReference('timers:authorize'),
     share: makeFunctionReference('timers:share'),
     resolveShare: makeFunctionReference('timers:resolveShare'),
+    setPin: makeFunctionReference('timers:setPin'),
+    unlock: makeFunctionReference('timers:unlock'),
+    remove: makeFunctionReference('timers:remove'),
     clock: makeFunctionReference('timers:clock')
 };
 
@@ -60,6 +63,18 @@ export function createLiveTimer(args) {
 
 export function changeLiveTimer(args) {
     return http().mutation(api.apply, args);
+}
+
+export function setLivePin(roomId, key, pin) {
+    return http().mutation(api.setPin, { roomId, key, pin });
+}
+
+export function unlockLiveTimer(roomId, pin) {
+    return http().mutation(api.unlock, { roomId, pin });
+}
+
+export function removeLiveTimer(roomId, key) {
+    return http().mutation(api.remove, { roomId, key });
 }
 
 export function getLiveTimer(roomId) {

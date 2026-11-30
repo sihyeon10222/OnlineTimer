@@ -1,0 +1,74 @@
+// What a shared link shows in previews: the timer's name, state and time at the moment
+// the preview is fetched. Shared by /api/share (meta tags) and /api/og (image).
+import { ConvexHttpClient } from 'convex/browser';
+import { makeFunctionReference } from 'convex/server';
+import { SHARE_CODE, isCountdown, timerReading } from '../../timer-model.js';
+import { decodeSnapshot } from '../../legacy.js';
+
+const modeNames = { duration: '타이머', deadline: '종료 시점 타이머', immediate: '스톱워치', scheduled: '예약 스톱워치' };
+const statusNames = { ready: '시작 전', running: '진행 중', paused: '일시정지', waiting: '시작 대기 중', finished: '종료됨' };
+const pad = value => String(value).padStart(2, '0');
+const group = new Intl.NumberFormat('ko-KR');
+
+export const DEFAULT_CARD = {
+    title: 'Online Timer',
+    kind: '웹 타이머',
+    status: '여러 기기에서 함께 보는 타이머',
+    time: '00:10:00',
+    tone: 'ink',
+    description: '카운트다운과 스톱워치를 링크 하나로 여러 기기에서 실시간으로 함께 봅니다.'
+};
+
+export function clockText(valueMs) {
+    const total = Math.floor(valueMs / 1000);
+    const days = Math.floor(total / 86400);
+    const time = [Math.floor(total / 3600) % 24, Math.floor(total / 60) % 60, total % 60].map(pad).join(':');
+    return days ? `${group.format(days)}일 ${time}` : time;
+}
+
+async function convexUrl(origin) {
+    const fromEnv = process.env.VITE_CONVEX_URL || process.env.CONVEX_URL;
+    if (fromEnv) return fromEnv;
+    // Production deploy keys name the deployment: "prod:happy-otter-123|…".
+    const deployment = /^prod:([a-z0-9-]+)\|/.exec(process.env.CONVEX_DEPLOY_KEY ?? '')?.[1];
+    if (deployment) return `https://${deployment}.convex.cloud`;
+    // The build writes the URL it used next to the site (see vite.config.js).
+    const response = await fetch(new URL('/convex.json', origin), { signal: AbortSignal.timeout(3000) });
+    return (await response.json()).url;
+}
+
+export async function loadCard(code, origin) {
+    if (!SHARE_CODE.test(code ?? '')) return null;
+    const client = new ConvexHttpClient(await convexUrl(origin), { logger: false });
+    const target = await client.query(makeFunctionReference('timers:resolveShare'), { code });
+    if (!target) return null;
+    const now = Date.now();
+    const timer = target.role === 'snapshot'
+        ? decodeSnapshot(target.snapshot, now)
+        : await client.query(makeFunctionReference('timers:get'), { roomId: target.roomId });
+    if (!timer) return null;
+
+    const reading = timerReading(timer, now);
+    const kind = modeNames[timer.mode] ?? '타이머';
+    const status = statusNames[reading.status] ?? '';
+    const time = clockText(reading.valueMs);
+    const countdown = isCountdown(timer);
+    const measure = reading.status === 'finished' ? '종료' : countdown ? '남은 시간' : '경과 시간';
+    const live = target.role !== 'snapshot';
+    const lock = live && timer.hasPin ? ' 조작하려면 암호가 필요합니다.' : '';
+    return {
+        title: timer.name || kind,
+        kind,
+        status,
+        time,
+        tone: reading.status === 'finished' ? 'danger' : ['paused', 'waiting', 'ready'].includes(reading.status) ? 'muted' : 'ink',
+        description: `${kind} · ${status} · ${measure} ${time}. ${live ? '링크를 열면 실시간으로 함께 봅니다.' : '공유 시점의 상태입니다.'}${lock}`
+    };
+}
+
+export function requestOrigin(request) {
+    const url = new URL(request.url);
+    const host = request.headers.get('x-forwarded-host') ?? url.host;
+    const protocol = request.headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '');
+    return `${protocol}://${host}`;
+}

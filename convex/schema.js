@@ -16,7 +16,12 @@ export default defineSchema({
         phase,
         valueMs: v.number(),
         anchorAt: v.number(),
-        startedAt: v.number()
+        startedAt: v.number(),
+        // Control passcode. pinVersion changes on every set/clear so earlier grants stop working.
+        pinHash: v.optional(v.string()),
+        pinVersion: v.optional(v.number()),
+        pinFailures: v.optional(v.number()),
+        pinLockedUntil: v.optional(v.number())
     }).index('by_room', ['roomId']),
     shareLinks: defineTable({
         codeHash: v.string(),
@@ -24,8 +29,9 @@ export default defineSchema({
             v.object({ role: v.literal('snapshot'), snapshot: v.string() }),
             v.object({
                 role: v.union(v.literal('view'), v.literal('control'), v.literal('manage')),
-                roomId: v.string()
+                roomId: v.string(),
+                pinVersion: v.optional(v.number())
             })
         )
-    }).index('by_code', ['codeHash'])
+    }).index('by_code', ['codeHash']).index('by_room', ['target.roomId'])
 });

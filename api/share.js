@@ -1,0 +1,65 @@
+// /s/CODE (rewritten here by vercel.json): the app's own page with link-preview tags for this
+// timer. Previews read the tags; people get the app, which turns the path into #s/CODE.
+import { DEFAULT_CARD, loadCard, requestOrigin } from './_lib/timer-card.js';
+import { SHARE_CODE } from '../timer-model.js';
+
+const escape = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
+
+function metaTags(card, origin, code) {
+    const page = code ? `${origin}/s/${code}` : `${origin}/`;
+    // Bucket by minute so chat apps that cache by URL still refresh a running timer's image.
+    const image = `${origin}/api/og?${new URLSearchParams({ ...(code ? { code } : {}), v: String(Math.floor(Date.now() / 60000)) })}`;
+    const title = card === DEFAULT_CARD ? 'Online Timer | 웹 타이머' : `${card.title} · ${card.status}`;
+    return [
+        `<title>${escape(title)}</title>`,
+        `<meta name="description" content="${escape(card.description)}">`,
+        '<meta property="og:type" content="website">',
+        '<meta property="og:site_name" content="Online Timer">',
+        '<meta property="og:locale" content="ko_KR">',
+        `<meta property="og:url" content="${escape(page)}">`,
+        `<meta property="og:title" content="${escape(title)}">`,
+        `<meta property="og:description" content="${escape(card.description)}">`,
+        `<meta property="og:image" content="${escape(image)}">`,
+        '<meta property="og:image:type" content="image/png">',
+        '<meta property="og:image:width" content="1200">',
+        '<meta property="og:image:height" content="630">',
+        `<meta property="og:image:alt" content="${escape(`${card.title} ${card.time}`)}">`,
+        '<meta name="twitter:card" content="summary_large_image">',
+        `<meta name="twitter:title" content="${escape(title)}">`,
+        `<meta name="twitter:description" content="${escape(card.description)}">`,
+        `<meta name="twitter:image" content="${escape(image)}">`
+    ].join('\n    ');
+}
+
+// Drop the page's default title and preview tags before adding this timer's.
+function withTags(html, tags) {
+    return html
+        .replace(/<title>[\s\S]*?<\/title>\s*/i, '')
+        .replace(/<meta\s+(?:name|property)="(?:title|description|og:[^"]*|twitter:[^"]*)"[^>]*>\s*/gi, '')
+        .replace(/<head>/i, `<head>\n    ${tags}`);
+}
+
+export async function GET(request) {
+    const origin = requestOrigin(request);
+    const code = new URL(request.url).searchParams.get('code') ?? '';
+    const valid = SHARE_CODE.test(code);
+    const card = (valid && await loadCard(code, origin).catch(() => null)) || DEFAULT_CARD;
+    const tags = metaTags(card, origin, valid ? code : '');
+
+    let html;
+    try {
+        const response = await fetch(new URL('/index.html', origin), { signal: AbortSignal.timeout(3000) });
+        if (!response.ok) throw new Error(String(response.status));
+        html = withTags(await response.text(), tags);
+    } catch {
+        // The app page could not be read: previews still get the tags; people are sent on.
+        const target = valid ? `/#s/${code}` : '/';
+        html = `<!doctype html><html lang="ko"><head><meta charset="utf-8">\n    ${tags}\n    <script>location.replace(${JSON.stringify(target)})</script></head><body></body></html>`;
+    }
+    return new Response(html, {
+        headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'public, max-age=0, s-maxage=30, stale-while-revalidate=300'
+        }
+    });
+}

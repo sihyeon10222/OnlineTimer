@@ -1,0 +1,183 @@
+# 개발 문서
+
+Online Timer의 구조, 로컬 실행, 테스트, 배포 방법을 정리했습니다. 서비스 소개는 [README](../README.md)를 보세요.
+
+## 기술 스택
+
+| 영역 | 사용 기술 |
+| --- | --- |
+| 화면 | 바닐라 JavaScript(ES 모듈), CSS, [Vite](https://vite.dev) |
+| 실시간 상태 | [Convex](https://www.convex.dev) (쿼리 구독 + 뮤테이션) |
+| 호스팅 | Vercel (정적 사이트 + 서버리스 함수) |
+| 링크 미리보기 이미지 | [satori](https://github.com/vercel/satori) + [@resvg/resvg-js](https://github.com/yisibl/resvg-js) |
+| 글꼴 | Archivo Variable(숫자), IBM Plex Sans KR(한글), 직접 호스팅 |
+| 테스트 | `node --test`(단위), Playwright(브라우저) |
+
+프레임워크 없이 DOM을 직접 다룹니다. 런타임 의존성은 Convex 클라이언트와 글꼴뿐입니다.
+
+## 폴더 구조
+
+```
+index.html          화면 마크업 전체(홈, 타이머 화면, 대화상자, 아이콘 스프라이트)
+main.js             화면 상태, 라우팅, 공유, 조작 암호, 저장 목록, 테마
+timer-model.js      타이머 상태 계산과 상태 전이(화면과 서버가 함께 씀), 입력 형식 정규식
+live.js             Convex 클라이언트 연결과 구독, 뮤테이션 호출
+legacy.js           예전 스냅샷 링크(#*…) 해석
+reels.js            슬롯머신 숫자 롤링
+time-input.js       시·분·초 입력(휠, 드래그, 방향키, 오전/오후)
+calendar.js         날짜 입력용 달력 팝오버
+guide-hint.js       홈 화면 스크롤 힌트
+guide.js            ? 도움말 슬라이드
+fonts.js            한글 글꼴 지연 로딩
+style.css           디자인 토큰, 공통 컴포넌트, 테마 전환
+create-view.css     홈(만들기) 화면
+timer-view.css      타이머 화면, 숫자 릴
+convex/             백엔드 스키마와 함수
+api/                Vercel 함수(링크 미리보기)
+public/             기본 미리보기 이미지
+tests/              단위·브라우저 테스트
+```
+
+## 라우팅
+
+한 페이지 앱이며 주소로 화면을 고릅니다.
+
+| 주소 | 화면 |
+| --- | --- |
+| `/` | 홈(타이머 만들기, 내 타이머 목록) |
+| `/s/CODE` | 공유 링크. Vercel이 `api/share`로 보내 미리보기 태그를 붙이고, 앱은 `#s/CODE`로 해석합니다. |
+| `#s/CODE` | 공유 코드로 여는 타이머 |
+| `#/live/…` | 만든 사람의 접근 키가 담긴 비공개 주소(이 기기의 목록에서만 사용) |
+| `#*…` | 서버 없이 상태를 주소에 담은 예전 스냅샷 링크 |
+
+서버 타이머를 열면 `history.replaceState`로 주소창을 짧은 보기 링크(`/s/CODE`)로 바꿉니다. 주소를 그대로 복사해도 조작 키가 새지 않게 하기 위해서입니다. 조작 권한은 이 기기의 저장 목록에서 다시 찾습니다(`savedAccess`).
+
+## 권한 모델
+
+- **접근 키**: 타이머를 만들면 브라우저가 무작위 키를 만들고, 서버는 SHA-256 해시(`accessHash`)만 저장합니다. 키를 가진 사람(만든 사람)이 모든 조작과 삭제, 암호 설정을 할 수 있습니다.
+- **공유 코드**: `shareLinks` 테이블에 코드의 해시와 대상(`view` / `control` / `manage` / `snapshot`)을 저장합니다. 공유하기 버튼은 항상 `view` 코드를 줍니다.
+- **조작 암호**: `pinHash`에 `pin:roomId:암호`의 해시를 저장합니다. `unlock`에 맞는 암호를 보내면 그때의 `pinVersion`이 묶인 `control`(종료 시점 타이머는 `manage`) 코드를 받습니다.
+  - 5번 틀리면 10분 잠금(`pinFailures`, `pinLockedUntil`). 잠금은 오류를 던지지 않고 결과 값으로 돌려줘, 실패 횟수 기록이 롤백되지 않게 합니다.
+  - 암호를 바꾸거나 지우면 `pinVersion`이 올라가 이전에 발급한 코드가 모두 무효가 됩니다.
+- **삭제**: `remove`는 접근 키를 가진 사람만 호출할 수 있고, 타이머와 그 타이머의 공유 코드(`by_room` 인덱스)를 함께 지웁니다.
+
+## 백엔드(Convex)
+
+`convex/schema.js`
+- `timers`: 이름, 모드(`duration`, `deadline`, `immediate`, `scheduled`), 단계(`ready`, `running`, `paused`), 값과 기준 시각, 해시된 키와 암호.
+- `shareLinks`: 공유 코드 해시와 대상.
+
+`convex/timers.js`의 주요 함수
+
+| 함수 | 역할 |
+| --- | --- |
+| `create` | 타이머 생성(선택적으로 조작 암호 포함) |
+| `get`, `clock` | 타이머 상태 구독, 서버 시각 동기화 |
+| `apply` | 시작·일시정지·재개·초기화·다시 시작·종료 시점 변경 |
+| `share`, `resolveShare` | 공유 코드 발급과 해석 |
+| `authorize` | 키나 코드가 조작 권한을 주는지 확인 |
+| `setPin`, `unlock` | 조작 암호 설정, 암호로 권한 얻기 |
+| `remove` | 서버에서 타이머 삭제 |
+
+상태 전이는 `timer-model.js`의 `transitionTimer`를 화면과 서버가 함께 씁니다. 화면에 보이는 시간은 `revision`, `anchorAt`, `valueMs`와 서버 시각 차이로 각 기기에서 계산하므로 매초 서버에 쓰지 않습니다.
+
+시간 설정 타이머의 상한은 9,999,999시간(`MAX_HOURS`)입니다.
+
+## 링크 미리보기
+
+- `vercel.json`이 `/s/:code`를 `api/share.js`로 보냅니다. 이 함수는 빌드된 `index.html`에 해당 타이머의 제목·설명·이미지 메타 태그를 넣어 돌려줍니다. 사람에게는 그대로 앱이 열립니다.
+- `api/og.js`는 1200×630 PNG를 만듭니다. 앱과 같은 흰 바탕에 큰 숫자 구성이며 satori로 SVG를 그리고 resvg로 PNG로 바꿉니다.
+  - 한글 글꼴은 unicode-range로 나뉜 Plex KR 조각 중 카드 글자에 필요한 것만 읽습니다.
+  - satori는 글꼴을 이름으로 캐시하므로 조각마다 고정된 이름을 씁니다.
+- 이미지 주소에는 분 단위 값(`v`)을 붙여, 주소로 캐시하는 메신저도 진행 중인 타이머 이미지를 갱신하게 합니다.
+- 함수는 빌드 때 `vite.config.js`가 내보내는 `dist/convex.json`에서 Convex 주소를 읽습니다.
+
+## 화면 구현 메모
+
+- **숫자 릴**(`reels.js`): 각 숫자는 실제 글자(투명)를 그대로 두고, `::after`에 이전·현재·다음 숫자 세 줄만 그려 `--f` 값으로 움직입니다. 긴 0~9 띠를 쓰면 고해상도 화면에서 GPU 텍스처 한도를 넘어 끝에서 튀었기 때문입니다.
+  - 하나의 `requestAnimationFrame` 루프가 모든 릴을 움직입니다.
+  - 움직임은 초기 속도가 있는 감쇠 스프링입니다. 감쇠비는 이분 탐색으로 정해, 한 칸이든 여러 칸이든 넘침 정도가 같습니다.
+  - 스프링의 남은 오차는 마지막 40% 구간에서 부드럽게 없애(`land`) 끝에서 끊기지 않습니다.
+  - 움직이는 중에 새 값이 오면 경로를 이어서 휘게 합니다(`retarget`).
+  - 위아래 가장자리는 실제 글리프 높이에 맞춘 마스크로 흐리게 처리합니다.
+- **모션**: 스프링 이징은 CSS `linear()` 토큰(`--ease-spring`, `--ease-bounce`)으로, 시간은 `--motion-*` 토큰으로 관리합니다. 일부 테스트가 이 토큰 값을 읽습니다.
+- **테마**: 처음에는 기기 설정을 따릅니다. 버튼으로 고른 값은 기기 설정과 다를 때만 `sessionStorage`에 저장하고, 기기 설정이 바뀌면 지웁니다. `index.html`의 인라인 스크립트가 첫 화면을 그리기 전에 클래스를 붙여 깜빡임을 막습니다.
+  - 전환은 View Transitions API와 `@property --reveal` 원형 마스크를 씁니다. 애니메이션은 `fill: forwards`로 두고, 전환이 끝나면 취소해 마지막 프레임 깜빡임을 없앱니다.
+- **메뉴와 대화상자**: Popover API와 `<dialog>`를 씁니다.
+- **브라우저 저장소**
+
+  | 저장소 | 키 | 내용 |
+  | --- | --- | --- |
+  | `localStorage` | `liveTimers` | 서버 타이머 목록(접근 키나 조작 코드 포함) |
+  | `localStorage` | `timerList` | 이 기기에만 있는 타이머 목록 |
+  | `localStorage` | `guide.dial` | 힌트 표시 횟수와 학습 여부 |
+  | `sessionStorage` | `theme` | 탭 단위 테마 선택 |
+
+  저장소를 쓸 수 없는 환경에서도 동작하도록 모든 접근을 `try`로 감쌉니다.
+
+## 로컬 실행
+
+Node.js 24를 사용합니다.
+
+```bash
+npm ci
+```
+
+로컬 Convex 백엔드를 켭니다. 처음 실행하면 Convex가 실행 파일을 내려받고 `.env.local`에 개발용 주소를 적습니다.
+
+```bash
+CONVEX_AGENT_MODE=anonymous npm run dev:backend
+```
+
+다른 터미널에서 화면을 띄웁니다(`http://127.0.0.1:5173`).
+
+```bash
+npm run dev
+```
+
+`npm run dev`에는 `api/` 함수가 포함되지 않아 `/s/CODE` 주소의 미리보기 태그와 `/api/og` 이미지는 로컬에서 나오지 않습니다. 앱은 `#s/CODE` 주소로 같은 타이머를 엽니다. 함수까지 확인하려면 `vercel dev`를 쓰거나 Preview 배포에서 확인합니다.
+
+## 테스트
+
+단위 테스트(`tests/timer.test.js`): 타이머 계산, 입력 형식, 시간 상한.
+
+```bash
+npm test
+```
+
+브라우저 테스트(`tests/*.spec.js`): 여러 화면 크기, 실시간 동기화, 조작 암호와 잠금, 삭제, 힌트와 도움말. 로컬 백엔드와 화면이 켜져 있어야 합니다.
+
+```bash
+npx playwright install chromium
+```
+
+```bash
+npm run test:e2e
+```
+
+이미 Chrome이 설치되어 있으면 Chrome으로 실행할 수 있습니다.
+
+```bash
+PLAYWRIGHT_CHANNEL=chrome npm run test:e2e
+```
+
+- 기본 대상은 화면 `http://127.0.0.1:5173`, Convex `http://127.0.0.1:3210`입니다.
+- 다른 환경에서 돌리려면 `E2E_BASE_URL`과 `E2E_CONVEX_URL`을 지정합니다. 테스트는 그 백엔드에 테스트용 타이머를 만듭니다.
+
+빌드:
+
+```bash
+npm run build
+```
+
+## 배포(Vercel + Convex)
+
+`main`에 병합하면 Vercel이 운영 환경에 배포합니다. 빌드 명령(`vercel.json`)은 `convex deploy`로 백엔드를 먼저 배포하고, 그 주소를 `VITE_CONVEX_URL`로 넣어 Vite 빌드를 실행합니다.
+
+처음 설정할 때:
+
+1. Vercel 프로젝트에 Convex를 연결합니다. Vercel Marketplace에서 Preview와 Production을 선택하고 변수 접두사는 비워 둡니다.
+2. 각 환경에 맞는 `CONVEX_DEPLOY_KEY`가 있는지 확인합니다. Preview에는 Preview 배포 키, Production에는 Production 배포 키를 씁니다. 배포 키는 서버 빌드 환경에만 둡니다.
+3. Preview 배포에서 두 브라우저로 같은 링크를 열어 동기화, 조작 암호, 링크 미리보기를 확인한 뒤 운영에 반영합니다.
+
+참고: [Convex Vercel 배포 문서](https://docs.convex.dev/production/hosting/vercel)
