@@ -4,6 +4,7 @@ export const CONTROL_PIN = /^\d{4,12}$/;
 // every end time stays a valid date and the hours fit in seven digits.
 export const MAX_HOURS = 9_999_999;
 export const MAX_DURATION_MS = ((MAX_HOURS + 1) * 3600 - 1) * 1000;
+export const MAX_NAME = 30;
 
 export function isCountdown(timer) {
     return timer.mode === 'duration' || timer.mode === 'deadline';
@@ -52,6 +53,19 @@ export function createTimerState(settings, now) {
 }
 
 export function transitionTimer(timer, command, now) {
+    // Edit: a new name for any timer, and for an end-time countdown optionally a new end time.
+    if (command.type === 'edit') {
+        if (typeof command.name !== 'string') return null;
+        const name = command.name.trim();
+        if (name.length > MAX_NAME) return null;
+        const next = { ...timer, name };
+        if (command.targetAt !== undefined) {
+            if (timer.mode !== 'deadline' || !isDateTime(command.targetAt) || command.targetAt <= now) return null;
+            next.targetAt = command.targetAt;
+        }
+        return next;
+    }
+
     if (timer.mode === 'deadline') {
         if (command.type !== 'setDeadline' || !isDateTime(command.targetAt) || command.targetAt <= now) return null;
         return { ...timer, targetAt: command.targetAt };

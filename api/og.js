@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
 import { DEFAULT_CARD, loadCard, requestOrigin } from './_lib/timer-card.js';
+import { SHARE_CODE } from '../timer-model.js';
 
 const root = process.cwd();
 const plexDir = join(root, 'node_modules/@fontsource/ibm-plex-sans-kr');
@@ -35,10 +36,40 @@ async function plexFonts(text) {
 
 const node = (type, style, children) => ({ type, props: { style, children } });
 
+// Rendering is the expensive part, and the CDN caches by full URL. So only canonical URLs render:
+// /api/og (the default card, cached for a day) and /api/og?code=CODE&v=MINUTE with MINUTE close to
+// now (what /s/CODE links to). Anything else is redirected there, so made-up query strings
+// cannot force a fresh render.
+const MINUTE_SLACK = 2;
+
+function redirect(location, seconds) {
+    return new Response(null, {
+        status: 302,
+        headers: { location, 'cache-control': `public, max-age=${seconds}, s-maxage=${seconds}` }
+    });
+}
+
 export async function GET(request) {
     const origin = requestOrigin(request);
-    const code = new URL(request.url).searchParams.get('code');
-    const card = (code && await loadCard(code, origin).catch(() => null)) || DEFAULT_CARD;
+    const params = new URL(request.url).searchParams;
+    const code = params.get('code');
+    const keys = [...params.keys()];
+    const minute = Math.floor(Date.now() / 60000);
+
+    if (code === null) {
+        if (keys.length) return redirect('/api/og', 86400);
+    } else {
+        if (!SHARE_CODE.test(code) || params.getAll('code').length > 1) return redirect('/api/og', 86400);
+        const v = Number(params.get('v'));
+        if (keys.some(key => key !== 'code' && key !== 'v') || params.getAll('v').length !== 1
+            || !Number.isInteger(v) || Math.abs(v - minute) > MINUTE_SLACK) {
+            return redirect(`/api/og?${new URLSearchParams({ code, v: String(minute) })}`, 30);
+        }
+    }
+
+    const card = code ? await loadCard(code, origin).catch(() => null) : DEFAULT_CARD;
+    // An unknown code or a backend that did not answer gets the default card's single cached copy.
+    if (!card) return redirect('/api/og', 300);
     const status = card === DEFAULT_CARD ? card.status : `${card.kind} · ${card.status}`;
     const text = `${card.title}${status}Online Timer일`;
     const [digits, plex] = await Promise.all([readFile(digitsFile), plexFonts(`${text}${new URL(origin).host}`)]);
@@ -75,7 +106,9 @@ export async function GET(request) {
     return new Response(png, {
         headers: {
             'content-type': 'image/png',
-            'cache-control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=600'
+            'cache-control': card === DEFAULT_CARD
+                ? 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400'
+                : 'public, max-age=60, s-maxage=60, stale-while-revalidate=600'
         }
     });
 }

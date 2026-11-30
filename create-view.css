@@ -435,12 +435,6 @@
     block-size: 1rem;
 }
 
-/* Theme button: bottom-right of the page. */
-.landing-theme-slot {
-    align-self: end;
-    justify-self: end;
-    margin-inline-end: -.5rem;
-}
 
 /* Dial hint: a finger (touch) or a mouse wheel over the minutes, plus one line of text. */
 .dial-hint {

@@ -21,8 +21,16 @@ export default defineSchema({
         pinHash: v.optional(v.string()),
         pinVersion: v.optional(v.number()),
         pinFailures: v.optional(v.number()),
-        pinLockedUntil: v.optional(v.number())
+        pinLockedUntil: v.optional(v.number()),
+        // How many times the passcode has locked in a row; each lock lasts twice as long.
+        pinLocks: v.optional(v.number())
     }).index('by_room', ['roomId']),
+    // Token buckets (see rateLimit.js), keyed by limit name and, for per-room limits, roomId.
+    rateLimits: defineTable({
+        key: v.string(),
+        tokens: v.number(),
+        updatedAt: v.number()
+    }).index('by_key', ['key']),
     shareLinks: defineTable({
         codeHash: v.string(),
         target: v.union(
