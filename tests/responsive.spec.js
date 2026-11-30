@@ -24,6 +24,10 @@ async function capture(page, name) {
 }
 
 async function expectLayout(page, state, scope = 'body') {
+    // The help + theme pair slides away from whatever is under it: measure once it has settled.
+    await page.waitForFunction(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+        resolve(document.getAnimations().every(animation => animation.playState !== 'running'
+            || animation.effect?.getComputedTiming().iterations === Infinity))))));
     const problems = await page.locator(scope).evaluate(root => {
         const viewport = document.documentElement;
         const issues = [];
@@ -46,14 +50,19 @@ async function expectLayout(page, state, scope = 'body') {
             if (element.clientWidth && element.scrollWidth > element.clientWidth + tolerance && !element.matches('input, select')) {
                 issues.push(`${name(element)} clips horizontally (${element.scrollWidth} > ${element.clientWidth})`);
             }
-            if (element.matches('button, input[type="date"], select') && (rect.width < 43.5 || rect.height < 43.5)) {
-                issues.push(`${name(element)} has a ${Math.round(rect.width)}x${Math.round(rect.height)}px touch area`);
+            // Layout size: a pressed button shrinks a little (:active scale), its touch area does not.
+            const [width, height] = [element.offsetWidth, element.offsetHeight];
+            if (element.matches('button, input[type="date"], select') && (width < 43.5 || height < 43.5)) {
+                issues.push(`${name(element)} has a ${width}x${height}px touch area`);
             }
             if (element.matches(controls)) interactive.push({ element, rect });
         }
         for (const [index, first] of interactive.entries()) {
             for (const second of interactive.slice(index + 1)) {
                 if (first.element.contains(second.element) || second.element.contains(first.element)) continue;
+                // With no free spot on screen the pair may sit over content, on a backdrop.
+                const crowded = document.querySelector('#corner-actions[data-crowded]');
+                if (crowded && (crowded.contains(first.element) || crowded.contains(second.element))) continue;
                 const overlapX = Math.min(first.rect.right, second.rect.right) - Math.max(first.rect.left, second.rect.left);
                 const overlapY = Math.min(first.rect.bottom, second.rect.bottom) - Math.max(first.rect.top, second.rect.top);
                 if (overlapX > tolerance && overlapY > tolerance) {
@@ -169,6 +178,10 @@ for (const [width, height] of viewports) {
 
             await page.keyboard.press('Escape');
             await activateWithKeyboard(page, '#share-btn');
+            // No passcode yet: sharing first suggests one.
+            await expect(page.locator('#share-pin-dialog')).toBeVisible();
+            await expectDialogFits(page, '#share-pin-dialog');
+            await page.locator('#share-without-pin').click();
             await expect(page.locator('#copy-value')).toHaveValue(/#\*|\/s\//);
             if (sampleWidths.includes(width)) await capture(page, `${width}-copy-dialog`);
             await expect(page.locator('#timer-menu')).toBeHidden();
@@ -180,9 +193,9 @@ for (const [width, height] of viewports) {
             await page.locator('#mode-normal-btn').click();
             await expectLayout(page, 'deadline timer');
             if (sampleWidths.includes(width)) await capture(page, `${width}-deadline-timer`);
-            await activateWithKeyboard(page, '#change-target-btn');
+            await activateWithKeyboard(page, '#edit-timer-btn');
             if (sampleWidths.includes(width)) await capture(page, `${width}-deadline-dialog`);
-            await expectDialog(page, '#change-target-modal', () => page.locator('#cancel-change-btn').click(), '#change-target-btn');
+            await expectDialog(page, '#edit-dialog', () => page.locator('#cancel-edit-btn').click(), '#edit-timer-btn');
             expect(errors).toEqual([]);
         });
     });
@@ -193,16 +206,16 @@ test('rotating and resizing keep the open dialog and its controls reachable', as
     await page.goto('/');
     await loadSavedTimers(page);
     await page.getByRole('link', { name: /프로젝트 마감/ }).click();
-    await activateWithKeyboard(page, '#change-target-btn');
+    await activateWithKeyboard(page, '#edit-timer-btn');
     for (const [width, height] of [[844, 390], [568, 320], [820, 1180], [1180, 820], [1440, 900], [320, 568]]) {
         await page.setViewportSize({ width, height });
         expect(await page.evaluate(() => matchMedia('(orientation: portrait)').matches)).toBe(height >= width);
-        await expectDialogFits(page, '#change-target-modal');
-        const apply = page.locator('#confirm-change-btn');
+        await expectDialogFits(page, '#edit-dialog');
+        const apply = page.locator('#confirm-edit-btn');
         await apply.scrollIntoViewIfNeeded();
         await expect(apply).toBeInViewport();
     }
-    await expectDialog(page, '#change-target-modal', () => page.keyboard.press('Escape'), '#change-target-btn');
+    await expectDialog(page, '#edit-dialog', () => page.keyboard.press('Escape'), '#edit-timer-btn');
     await expectLayout(page, 'timer after resizing');
 });
 
@@ -276,17 +289,17 @@ test('motion follows form changes, list updates, dialogs and keyboard interactio
     await expect(page.locator('#back-to-home')).toBeFocused();
     const tooltip = page.locator('#action-tooltip');
     await expect(tooltip).toHaveAttribute('data-visible', 'focus');
-    await expect(tooltip).toHaveText('타이머 만들기');
+    await expect(tooltip).toHaveText('홈');
     await page.keyboard.press('Escape');
     await expect(tooltip).not.toHaveAttribute('data-visible');
 
-    await activateWithKeyboard(page, '#change-target-btn');
-    const dialog = page.locator('#change-target-modal');
+    await activateWithKeyboard(page, '#edit-timer-btn');
+    const dialog = page.locator('#edit-dialog');
     await expect(dialog).toHaveCSS('opacity', '1');
-    await expectDialogFits(page, '#change-target-modal');
+    await expectDialogFits(page, '#edit-dialog');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await expect(page.locator('#change-target-btn')).toBeFocused();
+    await expect(page.locator('#edit-timer-btn')).toBeFocused();
 
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
     await expect(page.locator('body')).toHaveClass('dark-mode');
