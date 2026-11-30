@@ -93,24 +93,21 @@ test('token bucket allows a burst, refuses beyond it and refills over time', asy
     assert.equal(takeToken(bucket, limit, now - 5000).ok, false);
 });
 
-test('a caller over 30 new rows in 10 minutes is blocked for an hour', async () => {
-    const { admitCaller, CALLER_BLOCK_MS } = await import('../convex/rateLimit.js');
+test('a caller may add 60 new rows an hour, counted from its first request', async () => {
+    const { admitCaller, CALLER_WINDOW_MS } = await import('../convex/rateLimit.js');
     let bucket = null;
-    for (let i = 0; i < 30; i += 1) {
-        const result = admitCaller(bucket, now);
+    for (let i = 0; i < 60; i += 1) {
+        const result = admitCaller(bucket, now + i * 1000);
         assert.equal(result.ok, true);
         bucket = result.bucket;
     }
-    const refused = admitCaller(bucket, now + 1000);
+    assert.equal(bucket.updatedAt, now);
+    const refused = admitCaller(bucket, now + 30 * 60 * 1000);
     assert.equal(refused.ok, false);
-    assert.equal(refused.retryAt, now + 1000 + CALLER_BLOCK_MS);
-    bucket = refused.bucket;
-    // Still blocked just before the hour is up, even though tokens would have refilled.
-    const during = admitCaller(bucket, now + CALLER_BLOCK_MS);
-    assert.equal(during.ok, false);
-    assert.equal(during.bucket, null);
-    // After the hour the caller starts again with a full allowance.
-    const after = admitCaller(bucket, now + 1000 + CALLER_BLOCK_MS);
-    assert.equal(after.ok, true);
-    assert.equal(after.bucket.tokens, 29);
+    assert.equal(refused.retryAt, now + CALLER_WINDOW_MS);
+    assert.equal(refused.bucket, null);
+    assert.equal(admitCaller(bucket, now + CALLER_WINDOW_MS - 1).ok, false);
+    // When the hour is over a new one starts with this request.
+    const after = admitCaller(bucket, now + CALLER_WINDOW_MS);
+    assert.deepEqual(after, { ok: true, bucket: { tokens: 1, updatedAt: now + CALLER_WINDOW_MS } });
 });

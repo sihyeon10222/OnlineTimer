@@ -146,8 +146,7 @@ export const authorize = query({
     }
 });
 
-// Called by /api/gate before each new row, with a hash of the caller's IP. Refusals are returned,
-// not thrown, so that a new block is saved.
+// Called by /api/gate before each new row, with a hash of the caller's IP: at most 60 an hour.
 export const admit = mutation({
     args: { caller: v.string(), gate: v.optional(v.string()) },
     handler: async (ctx, { caller, gate }) => {
@@ -159,10 +158,7 @@ export const admit = mutation({
         const result = admitCaller(row, now);
         if (result.bucket) {
             if (row) await ctx.db.patch(row._id, result.bucket);
-            else {
-                const { blockedUntil, ...bucket } = result.bucket;
-                await ctx.db.insert('rateLimits', { key, ...bucket, ...(blockedUntil ? { blockedUntil } : {}) });
-            }
+            else await ctx.db.insert('rateLimits', { key, ...result.bucket });
         }
         return result.ok ? { ok: true } : { ok: false, retryAt: result.retryAt };
     }

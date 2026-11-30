@@ -93,10 +93,10 @@ tests/              단위·브라우저 테스트
 - `api/gate.js`는 `WRITE_GATE_SECRET`을 붙여 Convex를 호출하고, Convex는 이 비밀값이 없는 두 호출을 데이터를 읽기도 전에 거절합니다(`checkGate`). Convex 주소로 직접 호출해서는 행을 만들 수 없습니다.
 - 비밀값은 Vercel 환경 변수(Production)에 한 번만 넣습니다. 빌드 명령이 `convex deploy` 뒤에 같은 값을 Convex 환경 변수로 넣습니다. 값이 없으면(로컬 개발, Preview) 검사는 꺼집니다.
 - `npm run dev`에는 `/api` 함수가 없으므로 개발 모드 화면은 Convex를 직접 호출합니다.
-- **IP당 1시간 차단**: 같은 IP에서 10분 안에 30번을 넘게 만들면 1시간 동안 막힙니다. 세 곳에서 같은 규칙을 지킵니다.
-  - Vercel 방화벽: 함수가 실행되기 전에 403으로 끊습니다. Convex 호출도 생기지 않습니다.
-  - Convex `admit`: `/api/gate`가 매번 먼저 부릅니다. IP는 비밀값을 섞은 해시로만 `rateLimits`(`caller:…`, `blockedUntil`)에 저장합니다. 방화벽 설정이나 요금제가 바뀌어도 유지되는 안전장치입니다.
-  - 기기: 앱이 차단을 `localStorage`의 `createBlockedUntil`에 기억하고 1시간 동안 요청을 보내지 않습니다. 새로고침해도 유지됩니다.
+- **IP당 시간당 60개**: 같은 IP는 한 시간에 새 타이머·스톱워치·스냅숏 링크를 합쳐 60개까지 만들 수 있습니다. 세 곳에서 같은 규칙을 지킵니다.
+  - Vercel 방화벽: 넘으면 그 시간 창이 끝날 때까지 함수가 실행되기 전에 429로 끊습니다. Convex 호출도 생기지 않습니다.
+  - Convex `admit`: `/api/gate`가 매번 먼저 부릅니다. 첫 요청부터 한 시간을 셉니다. IP는 비밀값을 섞은 해시로만 `rateLimits`(`caller:…`)에 저장합니다. 방화벽 설정이나 요금제가 바뀌어도 유지되는 안전장치입니다.
+  - 기기: 거절되면 앱이 다시 시도할 수 있는 시각을 `localStorage`의 `createBlockedUntil`에 기억하고, 그때까지(최대 1시간) 요청을 보내지 않습니다.
 
 Convex 쪽 한도(`convex/rateLimit.js`의 `LIMITS`)는 전역 또는 타이머 단위입니다.
 
@@ -148,7 +148,7 @@ Convex 쪽 한도(`convex/rateLimit.js`의 `LIMITS`)는 전역 또는 타이머 
   | `localStorage` | `liveTimers` | 서버 타이머 목록(접근 키나 조작 코드 포함) |
   | `localStorage` | `timerList` | 이 기기에만 있는 타이머 목록 |
   | `localStorage` | `guide.dial` | 힌트 표시 횟수와 학습 여부 |
-  | `localStorage` | `createBlockedUntil` | 새 타이머 만들기 차단이 풀리는 시각 |
+  | `localStorage` | `createBlockedUntil` | 새 타이머를 다시 만들 수 있는 시각 |
   | `sessionStorage` | `theme` | 탭 단위 테마 선택 |
 
   저장소를 쓸 수 없는 환경에서도 동작하도록 모든 접근을 `try`로 감쌉니다.
@@ -222,7 +222,7 @@ npm run build
 
 코드 밖에서 대시보드로 거는 설정입니다.
 
-- **Vercel Firewall**: `/api/gate`에 IP당 10분 30회를 넘으면 그 IP를 1시간 동안 차단(403)하는 rate limit 규칙이 하나 있습니다. 현재 요금제는 rate limit 규칙을 하나만 허용해서(추가 규칙은 402로 거절됨) 링크 미리보기 경로(`/api/og`, `/api/share`, `/s/*`)에는 IP 제한이 없고, 코드의 캐시 방어만 있습니다. 메신저 미리보기 서버 IP가 1시간 차단되는 일을 피하려고 이렇게 골랐습니다.
+- **Vercel Firewall**: `/api/gate`에 IP당 시간당 60회를 넘으면 그 시간 창이 끝날 때까지 429를 돌려주는 rate limit 규칙이 하나 있습니다. 현재 요금제는 rate limit 규칙을 하나만 허용해서(추가 규칙은 402로 거절됨) 링크 미리보기 경로(`/api/og`, `/api/share`, `/s/*`)에는 IP 제한이 없고, 코드의 캐시 방어만 있습니다. 메신저 미리보기 서버 IP가 1시간 차단되는 일을 피하려고 이렇게 골랐습니다.
 - **`WRITE_GATE_SECRET`**: Vercel 프로젝트의 Production 환경 변수에 무작위 값(예: `openssl rand -hex 32`)이 있어야 합니다. 바꾸면 다음 배포에서 Convex에도 반영됩니다. 공격이 의심되면 Firewall에서 **Attack Challenge Mode**를 켭니다(사람은 브라우저 확인 후 통과, 봇은 차단).
 - **Vercel Spend Management**: 팀 설정 → Billing에서 지출 상한과 알림을 켭니다. 상한에 닿으면 프로젝트를 일시 중지하도록 할 수 있습니다.
 - **Convex 사용량**: 대시보드의 Usage에서 함수 호출·DB 대역폭·저장 용량을 확인하고, 플랜 한도 알림을 켭니다. 갑자기 `rateLimited` 오류가 늘면 공격 신호입니다.

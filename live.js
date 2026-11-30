@@ -53,8 +53,8 @@ export function parseShareHash(hash) {
 // them per IP. The Vite dev server has no /api functions, so development calls Convex directly
 // (the local backend does not ask for the gate secret).
 //
-// Over 30 in 10 minutes blocks the address for an hour. This device then stops asking until the
-// hour is up, so it does not keep calling (and keep the block going) in the meantime.
+// At most 60 an hour per address. Once refused, this device stops asking until the server says it
+// may try again (at most an hour), so it does not keep calling in the meantime.
 const BLOCK_KEY = 'createBlockedUntil';
 const BLOCK_MS = 60 * 60 * 1000;
 
@@ -90,8 +90,11 @@ async function gated(fn, args, direct) {
         throw new Error('unavailable');
     }
     const body = await response.json().catch(() => null);
-    // The firewall's own refusal (429 while counting, 403 during the hour-long block) has no JSON.
-    if (!body && (response.status === 429 || response.status === 403)) throw block();
+    // The firewall's own refusal is a 429 without JSON; it may say when to retry.
+    if (!body && response.status === 429) {
+        const seconds = Number(response.headers.get('retry-after'));
+        throw block(seconds > 0 ? Date.now() + seconds * 1000 : undefined);
+    }
     if (body?.error === 'blocked') throw block(body.retryAt);
     if (!response.ok || !body) throw Object.assign(new Error(body?.error ?? 'unavailable'), { data: body?.error ?? 'unavailable' });
     return body.value;

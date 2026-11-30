@@ -19,20 +19,21 @@ export const LIMITS = {
     unlock: { rate: 10, periodMs: 60_000, burst: 10 }
 };
 
-// One caller (an IP, as seen by /api/gate): more than 30 new rows in 10 minutes blocks that
-// caller for an hour. The Vercel firewall applies the same rule before the function even runs;
-// this is the backstop that does not depend on the hosting plan.
-export const CALLER_LIMIT = { rate: 30, periodMs: 600_000, burst: 30 };
-export const CALLER_BLOCK_MS = 60 * 60 * 1000;
+// One caller (an IP, as seen by /api/gate): at most 60 new timers, stopwatches or snapshot links
+// an hour. The hour starts at the caller's first request and the count resets when it ends.
+// The Vercel firewall applies the same rule before the function even runs; this is the backstop
+// that does not depend on the hosting plan. In these rows `tokens` is the count used and
+// `updatedAt` the start of the hour.
+export const CALLER_LIMIT = 60;
+export const CALLER_WINDOW_MS = 60 * 60 * 1000;
 
-// Pure: whether a caller may add a row now, and the bucket to store either way.
+// Pure: whether a caller may add a row now, and the row to store (null: leave it as it is).
 export function admitCaller(bucket, now) {
-    if (bucket?.blockedUntil > now) return { ok: false, retryAt: bucket.blockedUntil, bucket: null };
-    const fresh = bucket?.blockedUntil ? null : bucket;
-    const result = takeToken(fresh, CALLER_LIMIT, now);
-    if (result.ok) return { ok: true, bucket: { tokens: result.tokens, updatedAt: now, blockedUntil: undefined } };
-    const retryAt = now + CALLER_BLOCK_MS;
-    return { ok: false, retryAt, bucket: { tokens: 0, updatedAt: now, blockedUntil: retryAt } };
+    if (!bucket || now - bucket.updatedAt >= CALLER_WINDOW_MS || now < bucket.updatedAt) {
+        return { ok: true, bucket: { tokens: 1, updatedAt: now } };
+    }
+    if (bucket.tokens < CALLER_LIMIT) return { ok: true, bucket: { tokens: bucket.tokens + 1, updatedAt: bucket.updatedAt } };
+    return { ok: false, retryAt: bucket.updatedAt + CALLER_WINDOW_MS, bucket: null };
 }
 
 // Per-room buckets, removed along with their timer.

@@ -56,8 +56,8 @@ export async function POST(request) {
             logger: false,
             fetch: (input, options) => fetch(input, { ...options, signal: AbortSignal.timeout(5000) })
         });
-        // One IP: more than 30 new rows in 10 minutes blocks it for an hour (also enforced by the
-        // Vercel firewall, which stops the request before this function runs).
+        // One IP: at most 60 new rows an hour (also enforced by the Vercel firewall, which stops
+        // the request before this function runs).
         const admitted = await client.mutation(admit, { caller: callerId(request, gate), ...(gate ? { gate } : {}) });
         if (!admitted.ok) return reply(429, { error: 'blocked', retryAt: admitted.retryAt });
         return reply(200, { value: await client.mutation(fn, args) });
