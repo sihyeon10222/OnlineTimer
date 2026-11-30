@@ -394,39 +394,11 @@
     font-size: .8125rem;
 }
 
-/* Bottom row: the main button centred, the theme button at the right. */
+/* Bottom row: the main buttons, centred. */
 .timer-bottom {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: .5rem;
+    display: flex;
+    justify-content: center;
     inline-size: 100%;
-}
-
-.timer-bottom > .timer-controls {
-    grid-column: 2;
-    inline-size: auto;
-}
-
-.timer-bottom > .theme-slot {
-    grid-column: 3;
-    justify-self: end;
-    margin-inline-end: -.5rem;
-}
-
-@media (max-width: 30rem) {
-    .timer-bottom {
-        grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .timer-bottom > .timer-controls {
-        grid-column: 1;
-        inline-size: 100%;
-    }
-
-    .timer-bottom > .theme-slot {
-        grid-column: 2;
-    }
 }
 
 /* Under the button: when it ends (or started). */
@@ -434,7 +406,7 @@
     margin-block-start: -.25rem;
 }
 
-#app:fullscreen :is(#display-modes, .theme-slot) {
+#app:fullscreen #display-modes {
     display: none;
 }
 
