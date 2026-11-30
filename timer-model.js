@@ -1,6 +1,9 @@
 // Control passcode: 4–12 digits, shared by voice or chat instead of a private link.
 export const CONTROL_PIN = /^\d{4,12}$/;
-export const MAX_DURATION_MS = (100 * 3600 - 1) * 1000;
+// Effectively unlimited: up to 9,999,999 hours (about 1,140 years). A ceiling still exists so
+// every end time stays a valid date and the hours fit in seven digits.
+export const MAX_HOURS = 9_999_999;
+export const MAX_DURATION_MS = ((MAX_HOURS + 1) * 3600 - 1) * 1000;
 
 export function isCountdown(timer) {
     return timer.mode === 'duration' || timer.mode === 'deadline';

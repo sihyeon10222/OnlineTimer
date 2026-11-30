@@ -3,6 +3,11 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { encodeSnapshot, normalizeLegacy } from '../legacy.js';
 
+// The first-visit scroll hint is covered by its own test; keep it out of these flows.
+test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('guide.dial', JSON.stringify({ shown: 0, learned: true })));
+});
+
 const viewports = [
     [320, 568], [375, 667], [390, 844], [430, 932],
     [768, 1024], [820, 1180], [1024, 768],
@@ -154,7 +159,7 @@ for (const [width, height] of viewports) {
             if (sampleWidths.includes(width)) await capture(page, `${width}-history`);
             await longTimer.click();
             await expect(page.locator('#timer-name-display')).toHaveText(longName);
-            await openMenu(page);
+            // The unit switch sits under the name, outside the menu.
             for (const mode of ['normal', 'minutes', 'seconds']) {
                 await page.locator(`#mode-${mode}-btn`).click();
                 await expect(page.locator(`#mode-${mode}-btn`)).toHaveAttribute('aria-pressed', 'true');
@@ -172,10 +177,7 @@ for (const [width, height] of viewports) {
             await page.locator('#back-to-home').click();
             await expect(page.locator('#create-title')).toBeFocused();
             await page.getByRole('link', { name: /프로젝트 마감/ }).click();
-            await openMenu(page);
             await page.locator('#mode-normal-btn').click();
-            await page.keyboard.press('Escape');
-            await expect(page.locator('#timer-menu')).toBeHidden();
             await expectLayout(page, 'deadline timer');
             if (sampleWidths.includes(width)) await capture(page, `${width}-deadline-timer`);
             await activateWithKeyboard(page, '#change-target-btn');
@@ -366,7 +368,6 @@ test('the clock fits wide glyphs and scaled layouts in both timer views', async 
         );
     });
 
-    await openMenu(page);
     for (const [mode, [selector, value]] of Object.entries(groupedValues)) {
         await page.locator(`#mode-${mode}-btn`).click();
         await expect(page.locator(`#timer-display ${selector}`)).toHaveText(value);
@@ -374,6 +375,7 @@ test('the clock fits wide glyphs and scaled layouts in both timer views', async 
     }
     if (!(await page.evaluate(() => document.fullscreenEnabled))) return;
 
+    await openMenu(page);
     await page.locator('#fullscreen-btn').click();
     await expect(page.locator('#app:fullscreen')).toBeVisible();
     await expect(page.locator('#timer-menu')).toBeHidden();
@@ -470,4 +472,41 @@ test('time fields take 24-hour entry, the wheel, arrow keys and vertical drags',
     await page.locator('.preset-btn[data-minutes="30"]').click();
     await expect(hours).toHaveValue('01');
     await expect(minutes).toHaveValue('30');
+});
+
+test('the site opens in the device theme and follows device changes', async ({ page }) => {
+    const body = page.locator('body');
+    const picked = () => page.evaluate(() => sessionStorage.getItem('theme'));
+
+    // A value saved by an older version must not override the device on a new visit.
+    await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('theme', '"light"'); sessionStorage.setItem('seeded', '1'); } });
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(body).toHaveClass(/dark-mode/);
+    expect(await page.evaluate(() => localStorage.getItem('theme'))).toBeNull();
+
+    // A hand pick lasts for this tab, reloads included…
+    await page.locator('#theme-toggle').click();
+    await expect(body).not.toHaveClass(/dark-mode/);
+    expect(await picked()).toBe('light');
+    await page.reload();
+    await expect(body).not.toHaveClass(/dark-mode/);
+
+    // …until the device changes, which always wins.
+    // (A real device change takes a moment; let the browser report each one separately.)
+    const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.emulateMedia({ colorScheme: 'light' });
+    await settle();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(body).toHaveClass(/dark-mode/);
+    expect(await picked()).toBeNull();
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(body).not.toHaveClass(/dark-mode/);
+
+    // Picking the device's own theme stores nothing.
+    await page.locator('#theme-toggle').click();
+    await expect(body).toHaveClass(/dark-mode/);
+    await page.locator('#theme-toggle').click();
+    await expect(body).not.toHaveClass(/dark-mode/);
+    expect(await picked()).toBeNull();
 });

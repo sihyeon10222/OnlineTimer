@@ -38,6 +38,8 @@ function commit(input, value, direction) {
 
 function step(input, delta) {
     if (input.disabled || input.readOnly) return;
+    // The user found the wheel/drag/arrow gesture on their own: hints can stop teaching it.
+    dispatchEvent(new CustomEvent('dial-gesture'));
     if (isTwelveHour(input)) {
         const toggle = periodToggle(input);
         const hour = Number(input.value) || 12;
@@ -49,8 +51,13 @@ function step(input, delta) {
     const min = Number(input.min || 0);
     const max = Number(input.max || 59);
     let value = (Number(input.value) || 0) + delta;
-    if (value > max) value = min;
-    if (value < min) value = max;
+    if (input.id === 'countdown-hours') {
+        // Hours have no useful top to wrap to: stop at 0 and at the ceiling.
+        value = Math.min(max, Math.max(min, value));
+    } else {
+        if (value > max) value = min;
+        if (value < min) value = max;
+    }
     commit(input, value, Math.sign(delta));
 }
 
@@ -180,6 +187,20 @@ function syncDial(input, flourish) {
     const previous = overlay.dialValue ?? value;
     setReels(overlay, pad(value), { down: value < previous, flourish });
     overlay.dialValue = value;
+    fitDial(input.closest('.dial'));
+}
+
+// Long hours (e.g. 1,234) need room: each field gets width in proportion to its digits and
+// the digits shrink together so the whole dial still fits on one line.
+function fitDial(dial) {
+    if (!dial) return;
+    let total = 0;
+    for (const field of dial.querySelectorAll('input')) {
+        const chars = Math.max(2, String(Number(field.value) || 0).length);
+        field.closest('.number-field').style.setProperty('--chars', chars);
+        total += chars;
+    }
+    dial.style.setProperty('--dial-chars', total);
 }
 
 const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
@@ -202,4 +223,23 @@ for (const input of document.querySelectorAll('.dial input')) {
     // First appearance: the dial spins up like the timer clock does.
     overlay.dialValue = Number(input.value) || 0;
     setReels(overlay, pad(overlay.dialValue), { entrance: true });
+}
+fitDial(document.querySelector('.dial'));
+
+// Show values on a dial's reels at given times without touching the input (used by the hint).
+// `steps` is [[value, atMs], …]. Returns a function that rolls the reels back to the real value.
+export function previewDial(input, steps) {
+    const overlay = dialReels.get(input);
+    if (!overlay) return () => {};
+    let shown = Number(input.value) || 0;
+    const timers = steps.map(([value, at]) => setTimeout(() => {
+        setReels(overlay, pad(value), { down: value < shown });
+        shown = value;
+    }, at));
+    return () => {
+        timers.forEach(clearTimeout);
+        const value = Number(input.value) || 0;
+        if (shown !== value) setReels(overlay, pad(value), { down: value < shown });
+        overlay.dialValue = value;
+    };
 }
