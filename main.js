@@ -6,7 +6,7 @@ import './calendar.js';
 import { cancelDialHint, scheduleDialHint } from './guide-hint.js';
 import { openGuide } from './guide.js';
 import { setReels } from './reels.js';
-import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, isCountdown, isDateTime, randomHex, timerReading, transitionTimer } from './timer-model.js';
+import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, MAX_NAME, isCountdown, isDateTime, randomHex, timerReading, transitionTimer } from './timer-model.js';
 import { decodeSnapshot, encodeSnapshot, normalizeLegacy, settingsFromLegacy, toLegacy } from './legacy.js';
 import {
     authorizeLiveTimer, changeLiveTimer, createLiveTimer, createShareLink, getLiveTimer,
@@ -30,6 +30,7 @@ const errors = {
     forbidden: '이 링크에는 조작 권한이 없습니다.',
     missingBackend: '실시간 서버가 설정되지 않았습니다.',
     invalidPin: '조작 암호는 숫자 4~12자리로 입력하세요.',
+    tooLongName: `이름은 ${MAX_NAME}자까지 쓸 수 있습니다.`,
     rateLimited: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.'
 };
 
@@ -290,7 +291,8 @@ function resetView() {
     hideTooltip();
     clearTimeout(session?.retryTimer);
     session?.stop?.();
-    el('change-target-modal').close();
+    el('edit-dialog').close();
+    el('share-pin-dialog').close();
     el('copy-dialog').close();
     setText(el('timer-feedback'), '');
     setText(el('create-status'), '');
@@ -339,8 +341,6 @@ function openRoute() {
     session = null;
     show('landing-view', !hash);
     show('timer-view', Boolean(hash));
-    // One help + theme pair, placed bottom-right of whichever screen is showing.
-    el(hash ? 'timer-theme-slot' : 'landing-theme-slot').append(el('corner-actions'));
     // The scroll hint belongs to the create screen only.
     if (hash) cancelDialHint(); else scheduleDialHint();
     if (!hash) {
@@ -368,6 +368,7 @@ function openRoute() {
 
 function watchRoute(current, route) {
     Object.assign(current, route, { isLive: true, connection: 'connecting' });
+    useCachedTimer(current);
     try {
         current.stop = watchLiveTimer(current.roomId, timer => {
             if (session === current) acceptSnapshot(current, timer);
@@ -383,7 +384,17 @@ function watchRoute(current, route) {
 
 async function openShortLink(current, code) {
     try {
-        const target = await resolveShareLink(code);
+        let target;
+        try {
+            target = await resolveShareLink(code);
+            if (target && target.role !== 'snapshot') writeCache(SHARE_CACHE_KEY, code, { roomId: target.roomId, role: target.role });
+            else if (target) writeCache(SHARE_CACHE_KEY, code, { role: 'snapshot', snapshot: target.snapshot });
+            else writeCache(SHARE_CACHE_KEY, code, null);
+        } catch (error) {
+            // No server: open the link from where it led last time, if this device knows.
+            target = cacheEntries(SHARE_CACHE_KEY)[code];
+            if (!target) throw error;
+        }
         if (session !== current) return;
         if (!target) {
             current.connection = 'missing';
@@ -406,9 +417,50 @@ async function openShortLink(current, code) {
     }
 }
 
+// Offline copy: the last state each live timer was seen in (and where its short links lead), so
+// the clock keeps going when the server cannot be reached, on reload or a later visit too.
+// A timer's state fully describes its clock (start time, value, end), so it is computed on
+// this device from the server time offset measured last.
+const CACHE_KEY = 'liveCache';
+const SHARE_CACHE_KEY = 'shareCache';
+const CACHE_LIMIT = 40;
+
+function cacheEntries(key) {
+    const value = read(key);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function writeCache(key, id, entry) {
+    const entries = cacheEntries(key);
+    delete entries[id];
+    if (entry) entries[id] = { ...entry, savedAt: Date.now() };
+    // Keep the most recent ones only.
+    const kept = Object.entries(entries).sort(([, a], [, b]) => (b.savedAt ?? 0) - (a.savedAt ?? 0)).slice(0, CACHE_LIMIT);
+    write(key, Object.fromEntries(kept));
+}
+
+function cacheTimer(current) {
+    if (!current.isLive || !current.roomId || !current.timer || !current.clock) return;
+    writeCache(CACHE_KEY, current.roomId, { timer: current.timer, offset: Math.round(nowFor(current) - Date.now()) });
+}
+
+function forgetTimer(roomId) {
+    writeCache(CACHE_KEY, roomId, null);
+}
+
+// Show the last known state until the server answers.
+function useCachedTimer(current) {
+    const cached = cacheEntries(CACHE_KEY)[current.roomId];
+    if (current.timer || !cached?.timer || typeof cached.timer.revision !== 'number') return;
+    current.timer = cached.timer;
+    current.clock = { at: performance.now(), epoch: Date.now() + (Number(cached.offset) || 0) };
+    current.fromCache = true;
+}
+
 function acceptSnapshot(current, timer) {
     // The timer was deleted on the server: show that instead of the last known state.
     if (!timer && current.timer && current.connection !== 'missing') {
+        forgetTimer(current.roomId);
         current.timer = null;
         current.connection = 'missing';
         current.online = false;
@@ -417,6 +469,9 @@ function acceptSnapshot(current, timer) {
     }
     if (current.timer && timer && timer.revision < current.timer.revision) return;
     current.timer = timer;
+    if (timer) current.fromCache = false;
+    syncSavedName(current);
+    cacheTimer(current);
     render();
 }
 
@@ -480,17 +535,18 @@ async function refreshConnection(current) {
 
 function formatDate(timestamp) {
     return new Intl.DateTimeFormat('ko-KR', {
-        month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short'
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short'
     }).format(new Date(timestamp));
 }
 
 function changeStatus(current, reading) {
     const status = el('timer-status');
     const labels = {
-        connecting: '실시간 서버에 연결 중',
+        connecting: current.fromCache ? '서버에 연결 중 · 마지막 상태로 표시 중' : '실시간 서버에 연결 중',
         live: current.allowed ? '실시간 연결됨' : '실시간 연결됨 · 보기 전용',
         view: '실시간 연결됨 · 보기 전용',
-        offline: current.connectionMessage || '연결 끊김 · 재연결 중',
+        // The clock keeps running from the last state received; say so.
+        offline: current.timer ? '서버 연결 끊김 · 마지막 상태로 계속 표시 중' : current.connectionMessage || '연결 끊김 · 재연결 중',
         missing: '타이머를 찾을 수 없습니다.'
     };
     const state = current.connection || 'local';
@@ -511,8 +567,12 @@ function renderControls(current, reading) {
     show('reset-btn', unlocked && !deadline);
     show('restart-btn', unlocked && !deadline);
     show('toggle-btn', unlocked && !deadline && !['finished', 'waiting'].includes(reading?.status));
-    show('change-target-btn', unlocked && deadline);
-    for (const id of ['reset-btn', 'restart-btn', 'toggle-btn', 'change-target-btn']) el(id).disabled = disabled;
+    show('edit-timer-btn', unlocked);
+    // An end-time countdown has no start button: editing is then the main action.
+    el('edit-timer-btn').classList.toggle('primary-btn', deadline);
+    el('edit-timer-btn').classList.toggle('secondary-btn', !deadline);
+    setText(el('edit-label'), `${timer && !isCountdown(timer) ? '스톱워치' : '타이머'} 수정하기`);
+    for (const id of ['reset-btn', 'restart-btn', 'toggle-btn', 'edit-timer-btn']) el(id).disabled = disabled;
     const toggling = reading?.status === 'running';
     const toggle = el('toggle-btn');
     toggle.dataset.command = toggling ? 'pause' : 'start';
@@ -697,6 +757,12 @@ function updateTimerFrame(current, reading) {
     handleAlarm(current, reading);
 }
 
+function invalidReason(command, timer) {
+    if (command.type === 'edit' && command.name.trim().length > MAX_NAME) return 'tooLongName';
+    const newEnd = command.type === 'setDeadline' || (command.type === 'edit' && command.targetAt !== undefined);
+    return newEnd && timer.mode === 'deadline' ? 'futureRequired' : 'invalidAction';
+}
+
 async function performCommand(command, status = el('timer-feedback'), expectedRevision = session?.timer?.revision) {
     const current = session;
     if (!current?.timer || current.busy || (current.isLive && (!current.online || !current.allowed || !navigator.onLine))) return false;
@@ -704,11 +770,12 @@ async function performCommand(command, status = el('timer-feedback'), expectedRe
     if (!current.isLive) {
         const next = transitionTimer(current.timer, command, Date.now());
         if (!next) {
-            setText(status, errors[command.type === 'setDeadline' ? 'futureRequired' : 'invalidAction']);
+            setText(status, errors[invalidReason(command, current.timer)]);
             return false;
         }
         current.timer = next;
         if (current.legacyId) write(`timer_state_${current.legacyId}`, toLegacy(next));
+        syncSavedName(current);
         render();
         return true;
     }
@@ -722,8 +789,8 @@ async function performCommand(command, status = el('timer-feedback'), expectedRe
         if (session !== current) return false;
         acceptSnapshot(current, result.timer);
         if (!result.applied) {
-            if (command.type === 'setDeadline' && result.reason === 'conflict') {
-                current.targetEditRevision = current.timer.revision;
+            if ((command.type === 'setDeadline' || command.type === 'edit') && result.reason === 'conflict') {
+                current.editRevision = current.timer.revision;
             }
             setText(status, errors[result.reason]);
         }
@@ -748,6 +815,17 @@ async function performCommand(command, status = el('timer-feedback'), expectedRe
 function getList(key) {
     const value = read(key);
     return Array.isArray(value) ? value.filter(item => item && typeof item.id === 'string') : [];
+}
+
+// A renamed timer shows its new name in this device's list too.
+function syncSavedName(current) {
+    const name = current.timer?.name;
+    if (typeof name !== 'string') return;
+    const [key, id] = current.isLive ? ['liveTimers', current.roomId] : ['timerList', current.legacyId];
+    if (!id) return;
+    const list = getList(key);
+    const item = list.find(entry => entry.id === id);
+    if (item && (item.name ?? '') !== name) write(key, list.map(entry => (entry === item ? { ...entry, name } : entry)));
 }
 
 function saveLiveBookmark(timer) {
@@ -809,6 +887,7 @@ async function removeSaved(timer, live, owned, remove, index) {
         try {
             const route = parseLiveHash(timer.hash);
             await removeLiveTimer(route.roomId, route.key);
+            forgetTimer(route.roomId);
         } catch (error) {
             remove.disabled = false;
             setRemovalConfirmation(remove, false);
@@ -1123,30 +1202,31 @@ function applyTheme(dark) {
 
 // Switching themes cross-fades the page; the first paint does not animate.
 let themeFade;
+let themeTransition;
 function setTheme(theme, animate = false) {
     const dark = theme === 'dark';
     if (document.body.classList.contains('dark-mode') === dark) return applyTheme(dark);
     if (!animate || reducedMotion.matches) return applyTheme(dark);
     if (document.startViewTransition) {
-        // Ink spreading from the theme button: the new theme is revealed through a soft-edged
-        // circle that grows from the button until it covers the farthest corner.
+        // Ink spreading from the theme button: the new theme shows through a soft-edged circle
+        // that grows from the button until it covers the farthest corner. The growth is a CSS
+        // animation on the new snapshot (style.css), so it is in place from the transition's very
+        // first frame: nothing waits for a promise, and the new theme can never show uncovered.
         const button = el('theme-toggle').getBoundingClientRect();
         const x = button.width ? button.left + button.width / 2 : innerWidth / 2;
         const y = button.height ? button.top + button.height / 2 : innerHeight / 2;
         const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 64;
-        const root = document.documentElement.style;
-        root.setProperty('--reveal-x', `${x}px`);
-        root.setProperty('--reveal-y', `${y}px`);
+        const root = document.documentElement;
+        root.style.setProperty('--reveal-x', `${x}px`);
+        root.style.setProperty('--reveal-y', `${y}px`);
+        root.style.setProperty('--reveal-size', `${radius * 2}px`);
+        root.classList.add('theme-reveal');
         const transition = document.startViewTransition(() => applyTheme(dark));
-        transition.ready.then(() => {
-            const reveal = document.documentElement.animate(
-                { '--reveal': ['0px', `${radius}px`] },
-                // Hold the full radius until the transition is torn down: without this the circle
-                // snapped back to 0 for a frame or two and the old theme flashed through.
-                { duration: 760, easing: 'cubic-bezier(.3, .7, .2, 1)', fill: 'forwards', pseudoElement: '::view-transition-new(root)' }
-            );
-            transition.finished.finally(() => reveal.cancel());
-        }).catch(() => {});
+        themeTransition = transition;
+        // A second click mid-way skips this one; only the latest may take the class away.
+        transition.finished.finally(() => {
+            if (themeTransition === transition) root.classList.remove('theme-reveal');
+        });
         return;
     }
     document.documentElement.classList.add('theme-fading');
@@ -1248,35 +1328,81 @@ el('retry-btn').onclick = openRoute;
 el('reset-btn').onclick = () => performCommand({ type: 'reset' });
 el('restart-btn').onclick = () => performCommand({ type: 'restart' });
 el('toggle-btn').onclick = event => performCommand({ type: event.currentTarget.dataset.command });
-el('change-target-btn').onclick = () => {
-    session.targetEditRevision = session.timer.revision;
-    fillDate('new-target', session.timer.targetAt > 0 ? session.timer.targetAt : nextWholeHour(nowFor(session)));
-    setText(el('target-feedback'), '');
-    el('change-target-btn').focus({ preventScroll: true });
-    el('change-target-modal').showModal();
+// Edit: the name of any timer, and the end time of an end-time countdown.
+el('edit-timer-btn').onclick = () => {
+    const current = session;
+    if (!current?.timer) return;
+    const deadline = current.timer.mode === 'deadline';
+    current.editRevision = current.timer.revision;
+    current.editTarget = deadline ? current.timer.targetAt : undefined;
+    setText(el('edit-title'), el('edit-label').textContent);
+    el('edit-name').value = current.timer.name ?? '';
+    el('edit-target-fields').hidden = !deadline;
+    el('edit-target-fields').disabled = !deadline;
+    if (deadline) fillDate('new-target', current.timer.targetAt > 0 ? current.timer.targetAt : nextWholeHour(nowFor(current)));
+    setText(el('edit-feedback'), '');
+    el('edit-timer-btn').focus({ preventScroll: true });
+    el('edit-dialog').showModal();
 };
-el('cancel-change-btn').onclick = () => el('change-target-modal').close();
-el('change-target-form').onsubmit = async event => {
+el('cancel-edit-btn').onclick = () => el('edit-dialog').close();
+el('edit-form').onsubmit = async event => {
     event.preventDefault();
     const current = session;
-    const dialog = el('change-target-modal');
-    const status = el('target-feedback');
-    const button = el('confirm-change-btn');
-    if (button.disabled) return;
+    const dialog = el('edit-dialog');
+    const status = el('edit-feedback');
+    const button = el('confirm-edit-btn');
+    if (button.disabled || !current?.timer) return;
     button.disabled = true;
     try {
-        const targetAt = dateFromFields('new-target');
-        const applied = await performCommand({ type: 'setDeadline', targetAt }, status, current?.targetEditRevision);
+        const name = el('edit-name').value.trim();
+        const command = { type: 'edit', name };
+        if (current.timer.mode === 'deadline') {
+            const targetAt = dateFromFields('new-target');
+            // Only send a new end time when it changed: a finished timer can still be renamed.
+            if (Math.floor(targetAt / 1000) !== Math.floor((current.editTarget ?? 0) / 1000)) command.targetAt = targetAt;
+        }
+        if (name === (current.timer.name ?? '') && command.targetAt === undefined) {
+            dialog.close();
+            return;
+        }
+        const applied = await performCommand(command, status, current.editRevision);
         if (session !== current || !dialog.open) return;
         if (applied) dialog.close();
-        else if (current?.isLive && !current.online) setText(status, '연결이 복구된 뒤 다시 적용하세요.');
+        else if (current.isLive && !current.online) setText(status, '연결이 복구된 뒤 다시 저장하세요.');
     } catch (error) {
         setText(status, message(error, errors.invalidDate));
     } finally {
         button.disabled = false;
     }
 };
-el('share-btn').onclick = () => shareTimer();
+// Before sharing a timer without a passcode, suggest setting one (once per timer per visit).
+function canSetPin(current) {
+    const timer = current?.timer;
+    if (!timer || timer.hasPin) return false;
+    const owner = current.isLive && current.allowed && ACCESS_KEY.test(current.key ?? '');
+    return owner || Boolean(!current.isLive && settingsFromLegacy(timer, Date.now()));
+}
+
+let shareAfterPin = false;
+el('share-btn').onclick = () => {
+    const current = session;
+    if (!canSetPin(current) || current.pinSuggested) return shareTimer();
+    current.pinSuggested = true;
+    focusOpener('share-btn');
+    el('share-pin-dialog').returnValue = '';
+    el('share-pin-dialog').showModal();
+};
+el('share-without-pin').onclick = event => {
+    event.preventDefault();
+    el('share-pin-dialog').close('skip');
+    void shareTimer();
+};
+el('share-set-pin').onclick = event => {
+    event.preventDefault();
+    el('share-pin-dialog').close('pin');
+    shareAfterPin = true;
+    el('pin-btn').click();
+};
 
 // Passcode: viewers unlock control, the creator sets or changes it.
 function pinValue(id) {
@@ -1344,6 +1470,8 @@ el('pin-btn').onclick = async () => {
     if (settings) pinAfterCreate = await create(settings, el('timer-feedback'), current) ?? null;
 };
 el('cancel-pin-btn').onclick = () => el('pin-dialog').close();
+// Closing the passcode dialog any way ends a pending "set a passcode, then share".
+el('pin-dialog').addEventListener('close', () => { shareAfterPin = false; });
 
 async function savePin(pin) {
     const current = session;
@@ -1353,8 +1481,10 @@ async function savePin(pin) {
     try {
         await setLivePin(current.roomId, current.key, pin);
         if (session !== current) return;
+        const share = shareAfterPin && pin !== null;
         el('pin-dialog').close();
         setText(el('timer-feedback'), pin === null ? '조작 암호를 해제했습니다.' : '조작 암호를 저장했습니다. 보기 링크와 함께 알려 주세요.');
+        if (share) void shareTimer();
     } catch (error) {
         setText(status, message(error, '저장하지 못했습니다. 연결을 확인하고 다시 시도하세요.'));
     } finally {
@@ -1404,6 +1534,98 @@ for (const mode of displayModes) {
     };
 }
 el('help-btn').onclick = () => openGuide();
+
+// The help + theme pair sits in the bottom-right corner of what is visible right now (the visual
+// viewport shrinks for the on-screen keyboard and moves with pinch zoom, while position: fixed
+// follows the layout viewport). When a button, field or text is under that corner, the pair
+// slides up to the nearest spot on the right edge where it covers nothing; only when no such
+// spot is on screen does it stay in the corner over the content. While you type on a touch
+// screen it steps aside.
+const CORNER_OBSTACLES = 'button, a[href], input, select, textarea, label, h1, h2, h3, p, li, #timer-display, .segmented';
+const CORNER_GAP = 8;
+let cornerFrame = 0;
+let cornerLift = 0;
+
+function cornerObstacles(corner, top, bottom) {
+    const rects = [];
+    for (const element of el('app').querySelectorAll(CORNER_OBSTACLES)) {
+        if (corner.contains(element) || element.closest('dialog:not([open]), [popover]:not(:popover-open)')) continue;
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height || rect.bottom < top || rect.top > bottom) continue;
+        if (!element.checkVisibility({ visibilityProperty: true })) continue;
+        if (getComputedStyle(element).clipPath === 'inset(50%)') continue;
+        rects.push(rect);
+    }
+    return rects;
+}
+
+function placeCorner() {
+    cornerFrame = 0;
+    const corner = el('corner-actions');
+    const view = window.visualViewport;
+    const offsetBottom = view ? Math.max(0, innerHeight - (view.offsetTop + view.height)) : 0;
+    const offsetRight = view ? Math.max(0, innerWidth - (view.offsetLeft + view.width)) : 0;
+    corner.style.setProperty('--corner-bottom', `${Math.round(offsetBottom)}px`);
+    corner.style.setProperty('--corner-right', `${Math.round(offsetRight)}px`);
+    const typing = touchDevice.matches && document.activeElement?.matches('input:not([type="button"], [type="checkbox"]), textarea');
+    corner.toggleAttribute('data-away', Boolean(typing));
+    if (!corner.checkVisibility()) return;
+
+    // Where the corner spot is, without any lift: from the resolved insets, not the (moving) box.
+    const style = getComputedStyle(corner);
+    const width = corner.offsetWidth;
+    const height = corner.offsetHeight;
+    const right = innerWidth - parseFloat(style.right);
+    const left = right - width;
+    const naturalBottom = innerHeight - parseFloat(style.bottom);
+    const visibleTop = (view?.offsetTop ?? 0) + CORNER_GAP;
+    const obstacles = cornerObstacles(corner, visibleTop, naturalBottom).filter(rect =>
+        rect.right > left - CORNER_GAP && rect.left < right + CORNER_GAP);
+
+    // The lowest spot, from the corner upwards, whose box (plus a small gap) touches nothing.
+    let lift = 0;
+    let found = false;
+    while (naturalBottom - lift - height >= visibleTop) {
+        const bottom = naturalBottom - lift;
+        const top = bottom - height;
+        const blocking = obstacles.filter(rect => rect.bottom > top - CORNER_GAP && rect.top < bottom + CORNER_GAP);
+        if (!blocking.length) { found = true; break; }
+        // Jump straight above the highest thing in the way instead of stepping pixel by pixel.
+        lift = naturalBottom - (Math.min(...blocking.map(rect => rect.top)) - CORNER_GAP);
+    }
+    lift = found ? Math.round(lift) : 0;
+    corner.toggleAttribute('data-crowded', !found);
+    if (lift !== cornerLift) {
+        cornerLift = lift;
+        corner.style.setProperty('--corner-lift', `${lift}px`);
+    }
+}
+
+function scheduleCorner() {
+    cornerFrame ||= requestAnimationFrame(placeCorner);
+}
+
+window.visualViewport?.addEventListener('resize', scheduleCorner);
+window.visualViewport?.addEventListener('scroll', scheduleCorner);
+window.addEventListener('resize', scheduleCorner);
+window.addEventListener('scroll', scheduleCorner, { passive: true });
+el('app').addEventListener('scroll', scheduleCorner, { passive: true }); // fullscreen scrolls #app
+document.addEventListener('focusin', scheduleCorner);
+document.addEventListener('focusout', scheduleCorner);
+// Content that appears, moves or changes size under the corner: lists, messages, other views.
+new ResizeObserver(scheduleCorner).observe(document.body);
+// (The ticking digits change every frame without moving anything: ignore them.)
+new MutationObserver(records => {
+    if (records.some(record => !record.target.closest?.('#timer-display, .dial-reels, .reel')
+        && !record.target.parentElement?.closest('#timer-display, .dial-reels'))) scheduleCorner();
+}).observe(el('app'), {
+    subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open', 'inert']
+});
+// Entry animations move things into place: check again once they land.
+document.addEventListener('animationend', scheduleCorner, true);
+document.addEventListener('transitionend', event => { if (event.target !== el('corner-actions')) scheduleCorner(); }, true);
+document.fonts?.ready.then(scheduleCorner);
+placeCorner();
 el('theme-toggle').onclick = () => {
     const next = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
     setTheme(next, true);
@@ -1463,7 +1685,13 @@ for (const button of document.querySelectorAll('[data-tooltip]')) {
     });
 }
 window.addEventListener('resize', hideTooltip);
-document.addEventListener('scroll', hideTooltip, { capture: true, passive: true });
+// Scrolling moves the button away from its tooltip: a keyboard-focus tooltip follows it (focus
+// itself can scroll the page), a hover tooltip goes.
+document.addEventListener('scroll', () => {
+    const trigger = tooltipTrigger;
+    if (trigger && el('action-tooltip').dataset.visible === 'focus' && trigger.matches(':focus-visible')) showTooltip(trigger, 'focus');
+    else hideTooltip();
+}, { capture: true, passive: true });
 document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && tooltipTrigger) hideTooltip();
 });

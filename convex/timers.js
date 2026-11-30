@@ -1,6 +1,6 @@
 import { mutationGeneric as mutation, queryGeneric as query } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
-import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, ROOM_ID, SHARE_CODE, createTimerState, isDateTime, transitionTimer } from '../timer-model.js';
+import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, MAX_NAME, ROOM_ID, SHARE_CODE, createTimerState, isDateTime, transitionTimer } from '../timer-model.js';
 import { mode, phase } from './schema.js';
 import { decodeSnapshot } from '../legacy.js';
 import { ROOM_LIMITS, consume } from './rateLimit.js';
@@ -10,7 +10,6 @@ const PIN_ATTEMPTS = 5;
 const PIN_LOCK_MS = 10 * 60 * 1000;
 const PIN_LOCK_MAX_MS = 24 * 60 * 60 * 1000;
 const MAX_SNAPSHOT = 2048;
-const MAX_NAME = 30;
 
 // Each lock in a row lasts twice as long as the last: 10 min, 20, 40, … up to a day.
 function pinLockMs(locks) {
@@ -211,8 +210,16 @@ const command = v.union(
     v.object({ type: v.literal('pause') }),
     v.object({ type: v.literal('reset') }),
     v.object({ type: v.literal('restart') }),
-    v.object({ type: v.literal('setDeadline'), targetAt: v.number() })
+    v.object({ type: v.literal('setDeadline'), targetAt: v.number() }),
+    v.object({ type: v.literal('edit'), name: v.string(), targetAt: v.optional(v.number()) })
 );
+
+// Why a command could not be applied: a new end time in the past, a name too long, or anything else.
+function invalidReason(command, timer) {
+    if (command.type === 'edit' && command.name.trim().length > MAX_NAME) return 'tooLongName';
+    const newEnd = command.type === 'setDeadline' || (command.type === 'edit' && command.targetAt !== undefined);
+    return newEnd && timer.mode === 'deadline' ? 'futureRequired' : 'invalidAction';
+}
 
 export const apply = mutation({
     args: { ...access, expectedRevision: v.number(), command },
@@ -228,7 +235,7 @@ export const apply = mutation({
         const now = Date.now();
         const next = transitionTimer(publicTimer(timer), args.command, now);
         if (!next) {
-            const reason = args.command.type === 'setDeadline' && timer.mode === 'deadline' ? 'futureRequired' : 'invalidAction';
+            const reason = invalidReason(args.command, timer);
             return { applied: false, reason, timer: clientTimer(timer) };
         }
 
