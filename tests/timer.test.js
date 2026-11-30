@@ -134,3 +134,17 @@ test('callers are one IPv4 address or one IPv6 /64 network', async () => {
     assert.notEqual(callerNetwork('2001:db8:abcd:12::1'), callerNetwork('2001:db8:abcd:13::1'));
     assert.equal(callerNetwork('2001:db8::1'), callerNetwork('2001:0db8:0000:0000:9::1'));
 });
+
+test('edit renames any timer and moves only an end-time countdown', () => {
+    const now = Date.UTC(2026, 0, 1);
+    const duration = createTimerState({ mode: 'duration', name: 'a', durationMs: 60000 }, now);
+    assert.equal(transitionTimer(duration, { type: 'edit', name: '  발표  ' }, now).name, '발표');
+    assert.equal(transitionTimer(duration, { type: 'edit', name: 'x'.repeat(31) }, now), null);
+    assert.equal(transitionTimer(duration, { type: 'edit', name: 'a', targetAt: now + 1000 }, now), null);
+    const deadline = createTimerState({ mode: 'deadline', name: 'a', targetAt: now + 1000 }, now);
+    const moved = transitionTimer(deadline, { type: 'edit', name: 'b', targetAt: now + 5000 }, now);
+    assert.deepEqual([moved.name, moved.targetAt], ['b', now + 5000]);
+    assert.equal(transitionTimer(deadline, { type: 'edit', name: 'b', targetAt: now - 1 }, now), null);
+    // A finished end-time countdown can still be renamed.
+    assert.equal(transitionTimer(deadline, { type: 'edit', name: 'c' }, now + 2000).name, 'c');
+});

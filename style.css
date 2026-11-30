@@ -435,6 +435,33 @@ body.dark-mode .segmented.pills::before {
     margin-block-end: .5rem;
 }
 
+/* Edit dialog: the end-time part, only for end-time countdowns. */
+.edit-target {
+    display: grid;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.edit-target[hidden] {
+    display: none;
+}
+
+.edit-target > legend {
+    margin-block-end: .5rem;
+    padding: 0;
+    color: var(--muted);
+    font-size: .875rem;
+    font-weight: 500;
+}
+
+.edit-target-hint {
+    margin-inline-start: .375rem;
+    color: var(--faint);
+    font-weight: 400;
+}
+
 .datetime-fields {
     container-type: inline-size;
     gap: .75rem;
@@ -831,13 +858,15 @@ body:has(.dialog[open]) {
 }
 
 .dialog-actions button {
-    flex: 0 1 7rem;
+    flex: 0 1 auto;
+    min-inline-size: 7rem;
+    white-space: nowrap;
     min-block-size: var(--control-size);
     padding-inline: 1rem;
     font-size: .9375rem;
 }
 
-#target-feedback:empty {
+#edit-feedback:empty {
     position: absolute;
 }
 
@@ -1110,24 +1139,37 @@ input[type="date"].date-native {
 }
 
 /* Theme switch: a cross-fade of the whole page (View Transitions), or colour transitions as a fallback. */
-@property --reveal {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-}
-
-/* The old theme stays put; the new one shows through a growing, soft-edged circle. */
-::view-transition-old(root),
-::view-transition-new(root) {
+/* The old theme stays put; the new one shows through a growing, soft-edged circle centred on the
+   theme button. The circle is a radial-gradient mask whose size and position are animated from
+   a zero-size circle at the button; with `both` fill it is in place on the very first frame and
+   holds until the transition ends, so neither theme ever flashes. */
+html.theme-reveal::view-transition-old(root),
+html.theme-reveal::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
 }
 
-::view-transition-new(root) {
-    -webkit-mask-image: radial-gradient(circle at var(--reveal-x, 50%) var(--reveal-y, 50%),
-        #000 calc(var(--reveal) - 48px), transparent var(--reveal));
-    mask-image: radial-gradient(circle at var(--reveal-x, 50%) var(--reveal-y, 50%),
-        #000 calc(var(--reveal) - 48px), transparent var(--reveal));
+html.theme-reveal::view-transition-new(root) {
+    -webkit-mask-image: radial-gradient(circle closest-side, #000 calc(100% - 48px), transparent);
+    mask-image: radial-gradient(circle closest-side, #000 calc(100% - 48px), transparent);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    animation: theme-reveal 760ms cubic-bezier(.3, .7, .2, 1) both;
+}
+
+@keyframes theme-reveal {
+    from {
+        -webkit-mask-size: 0 0;
+        mask-size: 0 0;
+        -webkit-mask-position: var(--reveal-x) var(--reveal-y);
+        mask-position: var(--reveal-x) var(--reveal-y);
+    }
+    to {
+        -webkit-mask-size: var(--reveal-size) var(--reveal-size);
+        mask-size: var(--reveal-size) var(--reveal-size);
+        -webkit-mask-position: calc(var(--reveal-x) - var(--reveal-size) / 2) calc(var(--reveal-y) - var(--reveal-size) / 2);
+        mask-position: calc(var(--reveal-x) - var(--reveal-size) / 2) calc(var(--reveal-y) - var(--reveal-size) / 2);
+    }
 }
 
 html.theme-fading,
@@ -1143,11 +1185,36 @@ html.theme-fading *::after {
         -webkit-text-fill-color 420ms var(--ease-out) !important;
 }
 
-/* Help + theme: a small vertical pair, ? above the theme button. */
+/* Help + theme: a small vertical pair, ? above the theme button, in the bottom-right corner of
+   what you can actually see. main.js keeps --corner-right/--corner-bottom in step with the
+   visual viewport (on-screen keyboard, pinch zoom, browser bars), so the pair never ends up off
+   screen and never needs scrolling to reach. */
 .corner-actions {
+    position: fixed;
+    z-index: 20;
+    inset-inline-end: calc(var(--corner-right, 0px) + max(calc(var(--page-gutter) - .5rem), env(safe-area-inset-right)));
+    inset-block-end: calc(var(--corner-bottom, 0px) + max(1rem, env(safe-area-inset-bottom)));
     display: grid;
     gap: .25rem;
+    /* Lifted by main.js to the nearest free spot when something is under the corner. */
+    transform: translateY(calc(-1 * var(--corner-lift, 0px)));
+    transition: opacity var(--motion-micro) var(--ease-out), transform var(--motion-dropdown) var(--ease-spring);
 }
+
+/* With no free spot on screen the pair stays over the content, on a quiet backdrop. */
+.corner-actions[data-crowded] > .icon-btn {
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+}
+
+/* Typing with the on-screen keyboard up: step aside instead of covering the field. */
+.corner-actions[data-away] {
+    opacity: 0;
+    transform: translateY(calc(.75rem - var(--corner-lift, 0px)));
+    pointer-events: none;
+}
+
 
 #app:fullscreen .corner-actions {
     display: none;

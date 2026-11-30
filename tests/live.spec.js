@@ -22,10 +22,16 @@ function viewLink(url) {
     return address.href;
 }
 
+// Sharing a timer you can set a passcode for first suggests one; these tests share without.
+async function skipPinSuggestion(page) {
+    if (await page.locator('#share-pin-dialog').isVisible()) await page.locator('#share-without-pin').click();
+}
+
 async function copiedShortLink(page, button, original) {
     await page.bringToFront();
     await page.evaluate(() => navigator.clipboard.writeText(''));
     await page.locator(button).click();
+    await skipPinSuggestion(page);
     const read = () => page.evaluate(() => navigator.clipboard.readText());
     // Short links are paths so link previews can identify the timer.
     await expect.poll(read).toMatch(/\/s\/[A-Za-z0-9_-]{22}$/);
@@ -203,7 +209,7 @@ test('the deadline passcode works on another device and viewers only receive the
         expect(manageUrl).toContain('/manage/');
         await viewer.goto(viewLink(manageUrl));
         await expect(liveStatus(viewer)).toContainText('보기 전용');
-        await expect(viewer.locator('#change-target-btn')).toBeHidden();
+        await expect(viewer.locator('#edit-timer-btn')).toBeHidden();
         await manager.goto(viewLink(manageUrl));
         await unlockWithPin(manager, '90210');
         await expect(liveStatus(manager)).toHaveText('실시간 연결됨');
@@ -211,27 +217,27 @@ test('the deadline passcode works on another device and viewers only receive the
         await expect(manager.locator('#reset-btn')).toBeHidden();
         await expect(manager.locator('#restart-btn')).toBeHidden();
         const before = await viewer.locator('#timer-info').innerText();
-        await creator.getByRole('button', { name: '종료 시점 변경' }).click();
-        await manager.getByRole('button', { name: '종료 시점 변경' }).click();
+        await creator.getByRole('button', { name: '타이머 수정하기' }).click();
+        await manager.getByRole('button', { name: '타이머 수정하기' }).click();
         await localDateInput(manager, 'new-target', Date.now() + 120000);
-        await manager.getByRole('button', { name: '적용하기' }).click();
+        await manager.getByRole('button', { name: '저장' }).click();
         await expect(viewer.locator('#timer-info')).not.toHaveText(before);
         // Read the new deadline only once the manager's own screen shows it too.
         await expect(manager.locator('#timer-info')).not.toHaveText(before);
         const updated = await manager.locator('#timer-info').innerText();
         await expect(viewer.locator('#timer-info')).toHaveText(updated);
         await localDateInput(creator, 'new-target', Date.now() + 180000);
-        await creator.getByRole('button', { name: '적용하기' }).click();
-        await expect(creator.locator('#target-feedback')).toContainText('다른 기기의 변경');
+        await creator.getByRole('button', { name: '저장' }).click();
+        await expect(creator.locator('#edit-feedback')).toContainText('다른 기기의 변경');
         await expect(viewer.locator('#timer-info')).toHaveText(updated);
-        await creator.getByRole('button', { name: '적용하기' }).click();
+        await creator.getByRole('button', { name: '저장' }).click();
         await expect(viewer.locator('#timer-info')).not.toHaveText(updated);
 
         const wrongRole = new URL(manageUrl);
         wrongRole.hash = wrongRole.hash.replace('/manage/', '/control/');
         await manager.goto(wrongRole.href);
         await expect(liveStatus(manager)).toContainText('보기 전용');
-        await expect(manager.locator('#change-target-btn')).toBeHidden();
+        await expect(manager.locator('#edit-timer-btn')).toBeHidden();
     } finally {
         await otherContext.close();
         await creatorContext.close();
@@ -337,6 +343,7 @@ test('sharing a timer kept on this device moves it to the server first', async (
     await page.keyboard.press('Escape');
     await page.evaluate(() => navigator.clipboard.writeText(''));
     await page.locator('#share-btn').click();
+    await skipPinSuggestion(page);
     await expect(liveStatus(page)).toHaveText('실시간 연결됨');
     await expect(label(page)).toContainText('일시정지');
     await expect(display(page)).toHaveText('00:00:1700');
@@ -404,4 +411,96 @@ test('a scheduled stopwatch and an expired countdown are correct without an open
     await expect(label(page)).toContainText('종료됨');
     await expect(display(page)).toHaveText('00:00:0000');
     expect((await backend.query(fn('get'), { roomId: countdownId })).revision).toBe(1);
+});
+
+test('sharing suggests a passcode once, and editing renames the timer everywhere', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+    const other = await browser.newContext();
+    try {
+        const creator = await context.newPage();
+        await creator.goto(baseURL);
+        await creator.locator('#timer-name-input').fill('이름 전');
+        await creator.getByRole('button', { name: '타이머 생성하기' }).click();
+        await expect(liveStatus(creator)).toHaveText('실시간 연결됨');
+
+        // No passcode: sharing asks first; setting one goes straight on to the link.
+        await creator.evaluate(() => navigator.clipboard.writeText(''));
+        await creator.locator('#share-btn').click();
+        await expect(creator.locator('#share-pin-dialog')).toBeVisible();
+        await creator.locator('#share-set-pin').click();
+        await expect(creator.locator('#pin-dialog')).toBeVisible();
+        await creator.locator('#new-pin').fill('2468');
+        await creator.locator('#save-pin-btn').click();
+        await expect.poll(() => creator.evaluate(() => navigator.clipboard.readText())).toMatch(/\/s\/[A-Za-z0-9_-]{22}$/);
+        const viewUrl = await creator.evaluate(() => navigator.clipboard.readText());
+        // With a passcode set there is nothing to suggest.
+        await creator.evaluate(() => navigator.clipboard.writeText(''));
+        await creator.locator('#share-btn').click();
+        await expect(creator.locator('#share-pin-dialog')).toBeHidden();
+        await expect.poll(() => creator.evaluate(() => navigator.clipboard.readText())).toBe(viewUrl);
+
+        const viewer = await other.newPage();
+        await viewer.goto(viewUrl);
+        await expect(viewer.locator('#timer-name-display')).toHaveText('이름 전');
+        await expect(viewer.locator('#edit-timer-btn')).toBeHidden();
+
+        await creator.getByRole('button', { name: '타이머 수정하기' }).click();
+        await expect(creator.locator('#edit-target-fields')).toBeHidden();
+        await creator.locator('#edit-name').fill('이름 후');
+        await creator.getByRole('button', { name: '저장' }).click();
+        await expect(creator.locator('#edit-dialog')).toBeHidden();
+        await expect(viewer.locator('#timer-name-display')).toHaveText('이름 후');
+
+        // The end time shows the year too.
+        await creator.locator('#toggle-btn').click();
+        await expect(viewer.locator('#timer-info')).toContainText(String(new Date().getFullYear()));
+
+        await creator.locator('#back-to-home').click();
+        await expect(creator.locator('.timer-list-item', { hasText: '이름 후' })).toHaveCount(1);
+    } finally {
+        await other.close();
+        await context.close();
+    }
+});
+
+test('without the server the timer keeps showing from its last known state', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+    const viewerContext = await browser.newContext();
+    try {
+        const creator = await context.newPage();
+        await creator.goto(baseURL);
+        await creator.locator('#timer-name-input').fill('오프라인');
+        await creator.getByRole('button', { name: '타이머 생성하기' }).click();
+        await expect(liveStatus(creator)).toHaveText('실시간 연결됨');
+        await creator.locator('#toggle-btn').click();
+        await expect(label(creator)).toContainText('진행 중');
+        const viewUrl = await copiedShortLink(creator, '#share-btn', viewLink(await privateLink(creator, baseURL)));
+
+        const viewer = await viewerContext.newPage();
+        await viewer.addInitScript(() => localStorage.setItem('guide.dial', JSON.stringify({ shown: 0, learned: true })));
+        await viewer.goto(viewUrl);
+        await expect(label(viewer)).toContainText('진행 중');
+
+        // The connection drops while watching: the clock goes on.
+        await viewerContext.setOffline(true);
+        await expect(liveStatus(viewer)).toContainText('서버 연결 끊김', { timeout: 15000 });
+        const before = await display(viewer).innerText();
+        await expect.poll(() => display(viewer).innerText()).not.toBe(before);
+        await viewerContext.setOffline(false);
+        await expect(liveStatus(viewer)).toHaveText(/실시간 연결됨/, { timeout: 15000 });
+
+        const server = /127\.0\.0\.1:3210|localhost:3210/;
+        await viewer.routeWebSocket(server, ws => ws.close());
+        await viewer.route(server, route => route.abort());
+        // Reload with the server unreachable: the short link and the clock come from the last visit.
+        await viewer.reload();
+        await expect(viewer.locator('#timer-name-display')).toHaveText('오프라인');
+        await expect(liveStatus(viewer)).toContainText('마지막 상태', { timeout: 15000 });
+        const first = await display(viewer).innerText();
+        await expect.poll(() => display(viewer).innerText()).not.toBe(first);
+        await expect(viewer.locator('#toggle-btn')).toBeHidden();
+    } finally {
+        await viewerContext.close();
+        await context.close();
+    }
 });
