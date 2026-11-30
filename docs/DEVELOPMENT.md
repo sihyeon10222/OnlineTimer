@@ -222,7 +222,7 @@ npm run build
 
 코드 밖에서 대시보드로 거는 설정입니다.
 
-- **Vercel Firewall**: `/api/gate`에 IP당 시간당 60회를 넘으면 그 시간 창이 끝날 때까지 429를 돌려주는 rate limit 규칙이 하나 있습니다. 현재 요금제는 rate limit 규칙을 하나만 허용해서(추가 규칙은 402로 거절됨) 링크 미리보기 경로(`/api/og`, `/api/share`, `/s/*`)에는 IP 제한이 없고, 코드의 캐시 방어만 있습니다. 메신저 미리보기 서버 IP가 1시간 차단되는 일을 피하려고 이렇게 골랐습니다.
+- **Vercel Firewall**: `/api/gate`에 IP당 시간당 60회를 넘으면 그 시간 창이 끝날 때까지 429를 돌려주는 rate limit 규칙이 하나 있습니다. 현재 요금제는 rate limit 규칙을 하나만 허용해서(추가 규칙은 402로 거절됨) 링크 미리보기 경로(`/api/og`, `/api/share`, `/s/*`)에는 IP 제한이 없고, 코드의 캐시 방어만 있습니다. 여러 사람이 함께 쓰는 메신저 미리보기 서버 IP가 막히는 일을 피하려고 이렇게 골랐습니다.
 - **`WRITE_GATE_SECRET`**: Vercel 프로젝트의 Production 환경 변수에 무작위 값(예: `openssl rand -hex 32`)이 있어야 합니다. 바꾸면 다음 배포에서 Convex에도 반영됩니다. 공격이 의심되면 Firewall에서 **Attack Challenge Mode**를 켭니다(사람은 브라우저 확인 후 통과, 봇은 차단).
 - **Vercel Spend Management**: 팀 설정 → Billing에서 지출 상한과 알림을 켭니다. 상한에 닿으면 프로젝트를 일시 중지하도록 할 수 있습니다.
 - **Convex 사용량**: 대시보드의 Usage에서 함수 호출·DB 대역폭·저장 용량을 확인하고, 플랜 한도 알림을 켭니다. 갑자기 `rateLimited` 오류가 늘면 공격 신호입니다.
