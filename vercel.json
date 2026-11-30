@@ -10,7 +10,11 @@
     ],
     "functions": {
         "api/og.js": {
-            "includeFiles": "node_modules/@fontsource/{ibm-plex-sans-kr,archivo-narrow}/**"
+            "includeFiles": "node_modules/@fontsource/{ibm-plex-sans-kr,archivo-narrow}/**",
+            "maxDuration": 10
+        },
+        "api/share.js": {
+            "maxDuration": 10
         }
     },
     "headers": [

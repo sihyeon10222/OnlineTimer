@@ -29,7 +29,8 @@ const errors = {
     invalidAction: '현재 상태에서 이 조작을 적용할 수 없습니다.',
     forbidden: '이 링크에는 조작 권한이 없습니다.',
     missingBackend: '실시간 서버가 설정되지 않았습니다.',
-    invalidPin: '조작 암호는 숫자 4~12자리로 입력하세요.'
+    invalidPin: '조작 암호는 숫자 4~12자리로 입력하세요.',
+    rateLimited: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.'
 };
 
 let session;
@@ -731,8 +732,11 @@ async function performCommand(command, status = el('timer-feedback'), expectedRe
         if (session === current) {
             setText(status, message(error, '조작 결과를 확인하지 못했습니다. 최신 상태를 다시 불러옵니다.'));
             if (error.data === 'forbidden') current.allowed = false;
-            current.online = false;
-            if (current.socket) void refreshConnection(current);
+            // Too many commands is not a lost connection: the timer is still live.
+            if (error.data !== 'rateLimited') {
+                current.online = false;
+                if (current.socket) void refreshConnection(current);
+            }
         }
         return false;
     } finally {
