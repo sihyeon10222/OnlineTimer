@@ -29,7 +29,8 @@ async function expectLayout(page, state, scope = 'body') {
 
         const controls = 'button, a[href], input, select';
         const text = 'h1, h2, h3, #timer-display, #timer-display span, #timer-name-display, .timer-list-name, .timer-list-time';
-        const elements = [...root.querySelectorAll(`${controls}, ${text}`)].filter(element => element.checkVisibility());
+        const elements = [...root.querySelectorAll(`${controls}, ${text}`)].filter(element => element.checkVisibility()
+            && getComputedStyle(element).clipPath !== 'inset(50%)');
         const name = element => element.id || element.getAttribute('aria-label') || element.className || element.tagName;
         const interactive = [];
         for (const element of elements) {
@@ -100,6 +101,14 @@ async function activateWithKeyboard(page, selector) {
     await page.keyboard.press('Enter');
 }
 
+async function openMenu(page) {
+    const menu = page.locator('#timer-menu');
+    if (!(await menu.evaluate(element => element.matches(':popover-open')))) {
+        await page.locator('#timer-menu-btn').click();
+    }
+    await expect(menu).toBeVisible();
+}
+
 async function expectDialog(page, selector, closeDialog, trigger) {
     await expectDialogFits(page, selector);
     await expect(page.locator(`${selector} :focus`)).toBeVisible();
@@ -125,13 +134,7 @@ for (const [width, height] of viewports) {
             await expect(page.getByRole('heading', { level: 1 })).toHaveText('새 타이머 만들기');
             const form = await page.locator('#create-form').boundingBox();
             const list = await page.locator('#timer-list-section').boundingBox();
-            if (width >= 768) {
-                expect(list.x).toBeGreaterThan(form.x + form.width);
-                expect(list.y).toBeCloseTo(form.y);
-            } else {
-                expect(list.x).toBeCloseTo(form.x);
-                expect(list.y).toBeGreaterThan(form.y + form.height);
-            }
+            expect(list.y).toBeGreaterThan(form.y + form.height);
             if (sampleWidths.includes(width)) await capture(page, `${width}-create`);
 
             await page.locator('#mode-target').click();
@@ -151,6 +154,7 @@ for (const [width, height] of viewports) {
             if (sampleWidths.includes(width)) await capture(page, `${width}-history`);
             await longTimer.click();
             await expect(page.locator('#timer-name-display')).toHaveText(longName);
+            await openMenu(page);
             for (const mode of ['normal', 'minutes', 'seconds']) {
                 await page.locator(`#mode-${mode}-btn`).click();
                 await expect(page.locator(`#mode-${mode}-btn`)).toHaveAttribute('aria-pressed', 'true');
@@ -158,15 +162,20 @@ for (const [width, height] of viewports) {
             }
             if (sampleWidths.includes(width)) await capture(page, `${width}-long-timer`);
 
+            await page.keyboard.press('Escape');
             await activateWithKeyboard(page, '#share-btn');
-            await expect(page.locator('#copy-value')).toHaveValue(/#(?:\*|s\/)/);
+            await expect(page.locator('#copy-value')).toHaveValue(/#\*|\/s\//);
             if (sampleWidths.includes(width)) await capture(page, `${width}-copy-dialog`);
+            await expect(page.locator('#timer-menu')).toBeHidden();
             await expectDialog(page, '#copy-dialog', () => page.keyboard.press('Escape'), '#share-btn');
 
             await page.locator('#back-to-home').click();
             await expect(page.locator('#create-title')).toBeFocused();
             await page.getByRole('link', { name: /프로젝트 마감/ }).click();
+            await openMenu(page);
             await page.locator('#mode-normal-btn').click();
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#timer-menu')).toBeHidden();
             await expectLayout(page, 'deadline timer');
             if (sampleWidths.includes(width)) await capture(page, `${width}-deadline-timer`);
             await activateWithKeyboard(page, '#change-target-btn');
@@ -202,13 +211,11 @@ test('motion follows form changes, list updates, dialogs and keyboard interactio
 
     await page.locator('#mode-target').click();
     const ampm = page.locator('#target-ampm');
-    if (await ampm.evaluate(element => getComputedStyle(element).appearance === 'base-select')) {
-        await ampm.click();
-        await expect(ampm).toHaveCSS('appearance', 'base-select');
-        await expect.poll(() => ampm.evaluate(element => element.matches(':open'))).toBe(true);
-        await page.keyboard.press('Escape');
-        await expect.poll(() => ampm.evaluate(element => element.matches(':open'))).toBe(false);
-    }
+    const period = await ampm.getAttribute('value');
+    await ampm.click();
+    await expect(ampm).toHaveAttribute('value', period === 'PM' ? 'AM' : 'PM');
+    await ampm.click();
+    await expect(ampm).toHaveAttribute('value', period);
     await page.locator('#mode-duration').click();
     await expect(page.locator('#create-options')).not.toHaveAttribute('data-resizing');
     const options = page.locator('#create-options');
@@ -259,6 +266,10 @@ test('motion follows form changes, list updates, dialogs and keyboard interactio
 
     await page.getByRole('link', { name: /프로젝트 마감/ }).click();
     await expect(page.locator('#timer-name-display')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#timer-menu-btn')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#share-btn')).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     await expect(page.locator('#back-to-home')).toBeFocused();
     const tooltip = page.locator('#action-tooltip');
@@ -355,6 +366,7 @@ test('the clock fits wide glyphs and scaled layouts in both timer views', async 
         );
     });
 
+    await openMenu(page);
     for (const [mode, [selector, value]] of Object.entries(groupedValues)) {
         await page.locator(`#mode-${mode}-btn`).click();
         await expect(page.locator(`#timer-display ${selector}`)).toHaveText(value);
@@ -364,6 +376,7 @@ test('the clock fits wide glyphs and scaled layouts in both timer views', async 
 
     await page.locator('#fullscreen-btn').click();
     await expect(page.locator('#app:fullscreen')).toBeVisible();
+    await expect(page.locator('#timer-menu')).toBeHidden();
 
     for (const [width, height, scale = 1] of [
         [1920, 1080], [320, 568], [844, 390, .8], [844, 180], [620, 140], [1180, 820, 1.25]
@@ -391,6 +404,70 @@ test('the clock fits wide glyphs and scaled layouts in both timer views', async 
             }), `${width}x${height}, ${mode}`).toEqual([]);
         }
     }
+    await openMenu(page);
     await page.locator('#fullscreen-btn').click();
     await expect(page.locator('#app:fullscreen')).toHaveCount(0);
+});
+
+test('time fields take 24-hour entry, the wheel, arrow keys and vertical drags', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    await page.locator('#mode-target').click();
+    const hour = page.locator('#target-hour');
+    const ampm = page.locator('#target-ampm');
+
+    await hour.fill('15');
+    await expect(hour).toHaveValue('3');
+    await expect(ampm).toHaveAttribute('value', 'PM');
+    await expect(ampm).toHaveAttribute('aria-label', /오후/);
+    await hour.fill('0');
+    await page.keyboard.press('Tab');
+    await expect(hour).toHaveValue('12');
+    await expect(ampm).toHaveAttribute('value', 'AM');
+
+    // Stepping across noon and midnight flips the period like a clock.
+    await hour.fill('11');
+    await page.keyboard.press('Tab');
+    await hour.focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(hour).toHaveValue('12');
+    await expect(ampm).toHaveAttribute('value', 'PM');
+    await page.keyboard.press('ArrowDown');
+    await expect(hour).toHaveValue('11');
+    await expect(ampm).toHaveAttribute('value', 'AM');
+
+    const minute = page.locator('#target-minute');
+    await minute.fill('59');
+    await minute.hover();
+    await page.mouse.wheel(0, -40);
+    await expect(minute).toHaveValue('00');
+    await page.mouse.wheel(0, 80);
+    await expect(minute).toHaveValue('58');
+
+    await page.locator('#mode-duration').click();
+    const minutes = page.locator('#countdown-minutes');
+    await expect(minutes).toHaveValue('10');
+    const box = await minutes.boundingBox();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 50, { steps: 5 });
+    await page.mouse.up();
+    await expect(minutes).toHaveValue('12');
+
+    // Presets add on top of what is there; 초기화 clears to zero.
+    const hours = page.locator('#countdown-hours');
+    const seconds = page.locator('#countdown-seconds');
+    await page.locator('.preset-btn[data-minutes="5"]').click();
+    await expect(minutes).toHaveValue('17');
+    await page.locator('#duration-reset').click();
+    await expect(hours).toHaveValue('00');
+    await expect(minutes).toHaveValue('00');
+    await expect(seconds).toHaveValue('00');
+    await expect(page.locator('.preset-btn[data-minutes="30"]')).toHaveText('+30분');
+    await page.locator('.preset-btn[data-minutes="60"]').click();
+    await page.locator('.preset-btn[data-minutes="30"]').click();
+    await expect(hours).toHaveValue('01');
+    await expect(minutes).toHaveValue('30');
 });

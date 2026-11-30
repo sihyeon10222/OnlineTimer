@@ -1,196 +1,138 @@
+/* Timer screen: the clock fills the viewport; one button below it, the rest in the menu. */
+#app:has(#timer-view:not(.hidden)) {
+    padding-block-end: max(1rem, env(safe-area-inset-bottom));
+}
+
 .timer-page {
     display: grid;
-    justify-items: start;
-    gap: clamp(.75rem, 2vw, 1.25rem);
-    max-inline-size: 58rem;
-    margin-inline: auto;
-    padding-block-start: clamp(.625rem, 2vw, 1.5rem);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    justify-items: center;
+    gap: clamp(.5rem, 1.5vh, 1rem);
+    min-block-size: calc(100dvh - max(1rem, env(safe-area-inset-bottom)));
+    padding-block-start: max(.5rem, env(safe-area-inset-top));
 }
 
-.timer-back {
-    border-color: transparent;
-    background: transparent;
-    color: var(--muted);
+.timer-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    inline-size: calc(100% + 1rem);
+    margin-inline: -.5rem;
 }
 
-@media (hover: hover) {
-    .timer-back:hover {
-        background: var(--surface-hover);
-        color: var(--accent-text);
-    }
+.timer-icon-action {
+    position: relative;
+}
+
+.timer-icon-action > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+#timer-view:has(.menu:popover-open) #timer-menu-btn {
+    background: var(--fill);
+    color: var(--text);
 }
 
 .timer-heading {
     display: grid;
-    gap: .875rem;
-    inline-size: 100%;
+    justify-items: center;
+    gap: .25rem;
+    inline-size: min(100%, 48rem);
     min-inline-size: 0;
-}
-
-.timer-heading-copy {
-    display: grid;
-    justify-items: start;
-    gap: .5rem;
-    min-inline-size: 0;
+    text-align: center;
 }
 
 .timer-name-display {
     max-inline-size: 100%;
-    font-size: clamp(1.625rem, 1.1rem + 2vw, 2.75rem);
-    font-weight: 720;
-    letter-spacing: -.04em;
-    line-height: 1.15;
+    font-size: clamp(1.125rem, 1rem + .8vw, 1.5rem);
+    font-weight: 600;
+    line-height: 1.3;
     overflow-wrap: anywhere;
 }
 
-.timer-type-label, .timer-status, .timer-info {
-    max-inline-size: 100%;
-    font-size: .8125rem;
-    font-weight: 650;
-    line-height: 1.35;
+.timer-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: .875rem;
+    row-gap: .125rem;
+    color: var(--muted);
+    font-size: .875rem;
+    line-height: 1.4;
 }
 
 .timer-type-label, .timer-status {
     display: inline-flex;
     align-items: center;
-    gap: .425rem;
-    color: var(--muted);
+    gap: .375rem;
+    max-inline-size: 100%;
 }
 
-.timer-type-label:empty, .timer-share-actions:not(:has(button:not(.hidden))),
-.timer-tools:not(:has(button:not(.hidden))) {
+.timer-type-label:empty {
     display: none;
 }
 
-.timer-type-label[data-state="running"] {
-    color: var(--accent-text);
-}
-
-.timer-type-label[data-state="finished"], .timer-status[data-status="offline"],
-.timer-status[data-status="missing"] {
-    color: var(--danger);
+.timer-status::before {
+    flex: none;
+    inline-size: .375rem;
+    block-size: .375rem;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
 }
 
 .timer-status[data-status="live"] {
     color: var(--positive);
 }
 
-.timer-status::before {
-    content: "";
-    flex: none;
-    inline-size: .4375rem;
-    block-size: .4375rem;
-    border-radius: 50%;
-    background: currentColor;
-}
-
-.timer-share-actions, .timer-controls, .timer-tools {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .5rem;
-    min-inline-size: 0;
-}
-
-.timer-share-actions > button {
-    flex: 1 1 7.75rem;
-}
-
-.timer-page :is(.timer-share-actions, .timer-tools) .icon {
-    inline-size: 1rem;
-    block-size: 1rem;
-}
-
-.timer-body {
-    display: grid;
-    gap: clamp(.75rem, 2vw, 1.25rem);
-    inline-size: 100%;
+.timer-status:is([data-status="offline"], [data-status="missing"]) {
+    color: var(--danger);
 }
 
 .timer-face {
     container-type: inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
     align-content: center;
-    gap: clamp(.75rem, 2.5vw, 1.25rem);
+    justify-items: center;
+    gap: clamp(.5rem, 2vh, 1rem);
+    inline-size: 100%;
     min-inline-size: 0;
-    min-block-size: clamp(12rem, 34vw, 21.5rem);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    padding: clamp(.75rem, 2.5vw, 1.5rem);
-    background: var(--surface);
+    min-block-size: clamp(9rem, 40vh, 40rem);
     text-align: center;
 }
 
-.timer-face-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: .625rem;
-    inline-size: 100%;
-}
-
-.display-mode-container {
-    --segment-padding: .1875rem;
-    --segment-gap: .125rem;
-    --segment-count: 3;
-    grid-auto-columns: minmax(var(--control-size), 1fr);
-}
-
-.display-mode-container button {
-    padding-inline: .375rem;
-    font-size: .8125rem;
-}
-
-@container (max-width: 10rem) {
-    .display-mode-container {
-        grid-auto-flow: row;
-        grid-template-columns: minmax(0, 1fr);
-        inline-size: 100%;
-    }
-
-    .display-mode-container::before {
-        inset-block-end: auto;
-        inset-inline-end: var(--segment-padding);
-        inline-size: auto;
-        block-size: calc((100% - 2 * var(--segment-padding) - 2 * var(--segment-gap)) / 3);
-        transform: translateY(calc(var(--segment-index, 0) * (100% + var(--segment-gap))));
-    }
-}
-
-.timer-page .secondary-btn:not(:disabled) {
-    border-color: transparent;
-    background: transparent;
-}
-
-@media (hover: hover) {
-    .timer-page .secondary-btn:hover:not(:disabled) {
-        background: var(--surface-hover);
-        color: var(--accent-text);
-    }
-}
-
 .timer-display {
-    --clock-height-limit: min(8.625rem, 17cqi);
+    --clock-height-limit: min(44dvh, 30cqi);
 
     container-type: inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     align-content: center;
-    gap: .2em;
     inline-size: 100%;
     min-inline-size: 0;
-    min-block-size: clamp(5rem, 18vw, 11.5rem);
+    min-block-size: clamp(5rem, 22vw, 16rem);
     color: var(--text);
+    font-family: var(--font-digits);
     font-size: clamp(1.5rem, 9vw, 8.625rem);
     font-size: var(--clock-height-limit);
-    font-weight: 760;
+    font-stretch: var(--digits-stretch);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -.028em;
+    letter-spacing: -.02em;
     line-height: 1;
-    transition: color var(--motion-micro) var(--ease-out);
+    transition: color var(--motion-panel) var(--ease-out);
+}
+
+/* State shows only in the digits: dim while stopped, red when done. */
+#timer-view:has(#timer-type-label:is([data-state="paused"], [data-state="waiting"])) .timer-display {
+    color: var(--muted);
 }
 
 .timer-display.finished {
@@ -205,17 +147,17 @@
 .timer-display.loading::before {
     position: absolute;
     inset: 50% auto auto 50%;
-    inline-size: min(64%, 20rem);
-    block-size: clamp(1.5rem, 8cqi, 3.75rem);
-    border-radius: var(--radius-control);
-    background: var(--surface-muted);
+    inline-size: min(64%, 24rem);
+    block-size: clamp(2rem, 14cqi, 7rem);
+    border-radius: 1rem;
+    background: var(--fill);
     transform: translate(-50%, -50%);
     animation: clock-skeleton 1.15s var(--ease-out) 2 alternate;
     content: "";
 }
 
 @keyframes clock-skeleton {
-    from { opacity: .52; }
+    from { opacity: .5; }
     to { opacity: 1; }
 }
 
@@ -223,15 +165,19 @@
     display: none;
 }
 
-/* Measure the entire row at its natural width, including the fraction and units. */
+/*
+ * Measure the entire row at its natural width, including the fraction and units.
+ * The last term caps the size from the JS width estimate (real glyphs measure at most ~70% of it),
+ * so a stale pixel fit can never overflow while the container resizes.
+ */
 .timer-clock {
     display: flex;
     inline-size: max-content;
-    font-size: min(var(--clock-height-limit), var(--clock-fit-size, calc(75cqi / var(--timer-fit, 5.5))));
+    font-size: min(var(--clock-height-limit), var(--clock-fit-size, calc(75cqi / var(--timer-fit, 5.5))), calc(135cqi / var(--timer-fit, 5.5)));
     white-space: nowrap;
     align-items: baseline;
     justify-content: center;
-    gap: .22em;
+    gap: .2em;
 }
 
 .timer-display.loaded .timer-clock {
@@ -248,14 +194,13 @@
 }
 
 .timer-ms, .timer-unit {
-    color: var(--muted);
-    font-weight: 680;
-    letter-spacing: -.025em;
+    color: var(--faint);
+    font-weight: 500;
 }
 
 .timer-ms {
-    margin-inline-start: .18em;
-    font-size: .43em;
+    margin-inline-start: .1em;
+    font-size: .36em;
 }
 
 .timer-ms::before {
@@ -263,155 +208,82 @@
 }
 
 .timer-unit {
-    margin-inline-start: .2em;
-    font-size: .42em;
+    margin-inline-start: .12em;
+    font-family: var(--font-ui);
+    font-size: .28em;
 }
 
 .timer-info {
+    max-inline-size: 100%;
     color: var(--muted);
-    color: var(--muted);
+    font-size: .875rem;
     font-variant-numeric: tabular-nums;
 }
 
-.timer-info.waiting {
-    color: var(--accent-text);
-}
-
-.timer-controls, .timer-tools {
+.timer-controls {
+    display: flex;
+    flex-wrap: wrap;
     justify-content: center;
-}
-
-.timer-controls > button {
-    min-block-size: 3rem;
+    gap: .5rem;
+    inline-size: 100%;
 }
 
 .timer-controls > .primary-btn {
-    min-inline-size: min(100%, 10rem);
+    min-inline-size: min(100%, 11rem);
 }
 
-.timer-tools #alarm-btn[aria-pressed="true"] {
-    color: var(--accent-text);
-}
-
-.timer-body > .feedback {
-    justify-self: center;
+.timer-feedback {
+    min-block-size: 1.3em;
     text-align: center;
 }
 
-.timer-body > .feedback:empty {
-    position: absolute;
-}
-
-@media (max-width: 35rem) {
-    .timer-face-toolbar {
-        justify-content: center;
-    }
-
+@media (max-width: 30rem) {
     .timer-controls > .primary-btn {
-        flex: 1 0 100%;
-    }
-
-    .timer-controls > .secondary-btn, .timer-tools > button {
-        flex: 1 1 7rem;
+        flex: 1 1 100%;
     }
 }
 
-@media (min-width: 38rem) {
-    .timer-share-actions > button {
-        flex: 0 1 auto;
-    }
-}
-
-@media (min-width: 48rem) {
-    .timer-heading {
-        grid-template-columns: minmax(0, 1fr) auto;
-        align-items: end;
-    }
-}
-
-@media (max-height: 36rem) and (orientation: landscape) {
-    .timer-face {
-        min-block-size: clamp(8rem, 32dvh, 13rem);
-    }
-
-    .timer-display {
-        min-block-size: clamp(3.5rem, 20dvh, 6rem);
-        --clock-height-limit: min(16dvh, 17cqi);
-    }
-}
-
-.timer-page .timer-icon-action {
-    position: relative;
-    flex: none;
-    display: inline-flex;
-    justify-content: center;
-    inline-size: var(--control-size);
-    min-block-size: var(--control-size);
-    margin: 0;
-    padding: 0;
-}
-
-.timer-icon-action > span {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-}
-
-.timer-page .timer-icon-action .icon {
-    inline-size: var(--icon-size);
-    block-size: var(--icon-size);
-}
-
-#app:fullscreen .timer-page {
-    position: relative;
-    grid-template-rows: minmax(0, 1fr);
-    block-size: 100%;
-    max-inline-size: none;
-    padding-block: calc(max(.5rem, env(safe-area-inset-top)) + var(--control-size)) max(.5rem, env(safe-area-inset-bottom));
-    animation: none;
-}
-
+/* Fullscreen: digits only, with the menu and main button kept in reach. */
 #app:fullscreen {
     padding-block-end: 0;
 }
 
-#app:fullscreen .timer-heading {
+#app:fullscreen .timer-page {
+    position: relative;
+    grid-template-rows: minmax(0, 1fr) auto;
+    block-size: 100%;
+    min-block-size: 0;
+    padding-block: max(.5rem, env(safe-area-inset-top)) max(.5rem, env(safe-area-inset-bottom));
+    animation: none;
+}
+
+#app:fullscreen .timer-bar {
     position: absolute;
+    z-index: 1;
     inset-block-start: max(.5rem, env(safe-area-inset-top));
-    inset-inline-end: 0;
+    inset-inline-end: -.5rem;
     inline-size: auto;
+    margin: 0;
 }
 
-#app:fullscreen :is(
-    .timer-heading-copy, #back-to-home, #share-btn, #control-link-btn,
-    #alarm-btn, #display-modes, #timer-info, .timer-tools, #reset-btn,
-    #change-target-btn, .timer-controls:has(#toggle-btn:not(.hidden)) #restart-btn,
-    #timer-status:is([data-status="live"], [data-status="local"])
-) {
+#app:fullscreen :is(#back-to-home, .timer-heading, #timer-info, #change-target-btn, .timer-feedback:empty) {
     display: none;
 }
 
-#app:fullscreen .timer-controls:not(:has(button:not(.hidden):not(#change-target-btn))) {
+#app:fullscreen #timer-menu-btn:not(:hover, :focus-visible) {
+    opacity: .45;
+}
+
+#app:fullscreen .timer-controls:not(:has(#toggle-btn:not(.hidden))) {
     display: none;
 }
 
-#app:fullscreen .timer-body,
 #app:fullscreen .timer-face {
     display: flex;
     flex-direction: column;
-    gap: clamp(.375rem, 1.5vh, 1.25rem);
-}
-
-#app:fullscreen .timer-face {
-    flex: 1 0 auto;
     align-items: stretch;
+    gap: .5rem;
     min-block-size: 0;
-    border: 0;
-    padding: 0;
-    background: transparent;
 }
 
 #app:fullscreen .timer-display {
@@ -423,22 +295,92 @@
     font-size: 1rem;
 }
 
-#app:fullscreen :is(#retry-btn, .timer-body > .feedback) {
+#app:fullscreen #retry-btn {
     align-self: center;
-}
-
-#app:fullscreen .timer-body > .feedback {
-    flex: none;
-}
-
-#app:fullscreen .timer-face-toolbar {
-    justify-content: center;
-}
-
-#app:fullscreen .timer-face-toolbar:not(:has(#timer-status:not([data-status="live"], [data-status="local"]))) {
-    display: none;
 }
 
 #app:fullscreen .timer-controls > .primary-btn {
     flex: none;
+}
+
+/* One orchestrated entrance: name, then the digits, then the button. */
+@keyframes rise {
+    from { opacity: 0; transform: translateY(.75rem); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes clock-arrive {
+    from { opacity: 0; transform: translateY(1.25rem) scale(.97); filter: blur(6px); }
+    to { opacity: 1; transform: none; filter: none; }
+}
+
+#timer-view:not(.hidden) :is(.timer-heading, .timer-controls) {
+    animation: rise 520ms var(--ease-out) both;
+}
+
+#timer-view:not(.hidden) .timer-face {
+    animation: clock-arrive 640ms var(--ease-out) 70ms both;
+}
+
+#timer-view:not(.hidden) .timer-controls {
+    animation-delay: 160ms;
+}
+
+/* Finished: the digits blink three times, then hold. */
+@keyframes finished-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .2; }
+}
+
+.timer-display.finished .timer-clock {
+    animation: finished-blink 900ms ease-in-out 3;
+}
+
+/* The main button eases between start, pause and resume. */
+#toggle-btn .icon {
+    transition: transform var(--motion-dropdown) var(--ease-spring);
+}
+
+#toggle-btn:active:not(:disabled) .icon {
+    transform: scale(.8);
+}
+
+#app:fullscreen .timer-face,
+#app:fullscreen .timer-controls {
+    animation: none;
+}
+
+/*
+ * Slot-machine reels. The transparent real digit keeps width, baseline and text.
+ * ::after is a strip of six 0–9 cycles (61 lines, 1.5 line-height) positioned as a percentage
+ * of its own height, so font-size changes never disturb a roll. reels.js animates it.
+ *
+ * The window is one strip line (1.5em; negative margins keep the layout). In the clock face the
+ * digit glyph sits at .385em–1.095em of that line (Archivo, measured), so the mask is fully
+ * opaque just around the glyph and fades out within .11em beyond it: at rest the digit is
+ * untouched, and while rolling a digit vanishes as soon as it leaves the row.
+ */
+.reel {
+    position: relative;
+    display: inline-flex;
+    padding-block: .25em;
+    margin-block: -.25em;
+    overflow: hidden;
+    overflow: clip;
+    -webkit-text-fill-color: transparent;
+    --reel-fade: linear-gradient(to bottom,
+        transparent .255em, #000 .365em, #000 1.115em, transparent 1.225em);
+    -webkit-mask-image: var(--reel-fade);
+    mask-image: var(--reel-fade);
+}
+
+.reel::after {
+    position: absolute;
+    inset: 0 0 auto;
+    -webkit-text-fill-color: currentColor;
+    line-height: 1.5;
+    text-align: center;
+    white-space: pre;
+    transform: translateY(calc(var(--d, 20) * -100% / 61));
+    content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0";
 }

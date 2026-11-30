@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTimerState, timerReading, transitionTimer } from '../timer-model.js';
+import { CONTROL_PIN, createTimerState, timerReading, transitionTimer } from '../timer-model.js';
 import { decodeSnapshot, encodeSnapshot, normalizeLegacy, settingsFromLegacy, toLegacy } from '../legacy.js';
 
 const now = 1760000000000;
@@ -55,4 +55,9 @@ test('legacy saved state and compact snapshots retain elapsed time, name and abs
     assert.equal(decodeSnapshot('B', now).mode, 'immediate');
     assert.equal(decodeSnapshot('??,%', now), null);
     assert.equal(normalizeLegacy({ type: 'countdown', pauseTime: 'NaN' }, now), null);
+});
+
+test('control passcodes are 4 to 12 digits', () => {
+    for (const pin of ['0000', '1234', '123456789012']) assert.ok(CONTROL_PIN.test(pin), pin);
+    for (const pin of ['', '123', '1234567890123', '12a4', ' 1234', '１２３４']) assert.ok(!CONTROL_PIN.test(pin), pin);
 });
