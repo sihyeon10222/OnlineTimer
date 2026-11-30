@@ -1,0 +1,96 @@
+// The ? guide: four short slides with small animated scenes. Opens on the slide that fits the
+// screen you are on; buttons, dots, swipe and ←/→ move between slides; Esc or × closes it.
+import { playDialHint } from './guide-hint.js';
+
+const dialog = document.getElementById('guide-dialog');
+const track = document.getElementById('guide-track');
+const viewport = document.getElementById('guide-viewport');
+const slides = [...track.children];
+const dotsBox = document.getElementById('guide-dots');
+const prev = document.getElementById('guide-prev');
+const next = document.getElementById('guide-next');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let index = 0;
+
+const dots = slides.map((slide, i) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = 'guide-dot';
+    dot.setAttribute('role', 'tab');
+    dot.setAttribute('aria-label', slide.querySelector('h3').textContent);
+    dot.addEventListener('click', () => go(i));
+    dotsBox.append(dot);
+    return dot;
+});
+
+function go(target, { instant = false } = {}) {
+    index = Math.max(0, Math.min(slides.length - 1, target));
+    track.classList.toggle('is-instant', instant || reducedMotion.matches);
+    track.style.setProperty('--slide', index);
+    slides.forEach((slide, i) => {
+        const current = i === index;
+        slide.classList.toggle('is-active', current);
+        slide.inert = !current;
+        // Restart the scene so it plays from its beginning on every visit.
+        if (current) for (const scene of slide.querySelectorAll('.scene')) {
+            scene.classList.remove('is-playing');
+            void scene.offsetWidth;
+            scene.classList.add('is-playing');
+        }
+    });
+    dots.forEach((dot, i) => dot.setAttribute('aria-selected', i === index));
+    prev.disabled = index === 0;
+    next.textContent = index === slides.length - 1 ? '시작하기' : '다음';
+}
+
+// Which slide helps most right now.
+function startingSlide() {
+    const timerOpen = !document.getElementById('timer-view').classList.contains('hidden');
+    if (!timerOpen) return 0;
+    const viewerWithPin = !document.getElementById('unlock-btn').classList.contains('hidden');
+    return viewerWithPin ? 1 : 2;
+}
+
+export function openGuide() {
+    go(startingSlide(), { instant: true });
+    dialog.showModal();
+}
+
+prev.addEventListener('click', () => go(index - 1));
+next.addEventListener('click', () => (index === slides.length - 1 ? dialog.close() : go(index + 1)));
+document.getElementById('guide-close').addEventListener('click', () => dialog.close());
+
+dialog.addEventListener('keydown', event => {
+    if (event.target.closest('input')) return;
+    if (event.key === 'ArrowRight') { event.preventDefault(); go(index + 1); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); go(index - 1); }
+});
+
+// Swipe between slides on touch screens.
+let swipe = null;
+viewport.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse') return;
+    swipe = { x: event.clientX, y: event.clientY };
+});
+viewport.addEventListener('pointerup', event => {
+    if (!swipe) return;
+    const dx = event.clientX - swipe.x;
+    const dy = event.clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) go(index + (dx < 0 ? 1 : -1));
+});
+viewport.addEventListener('pointercancel', () => { swipe = null; });
+
+// Replay the scroll hint on the create screen.
+document.getElementById('guide-replay-hint').addEventListener('click', () => {
+    dialog.close();
+    const replay = () => setTimeout(() => playDialHint({ force: true }), 450);
+    if (window.location.hash) {
+        addEventListener('hashchange', replay, { once: true });
+        window.location.hash = '';
+    } else {
+        replay();
+    }
+});
+
+go(0, { instant: true });

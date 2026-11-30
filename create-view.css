@@ -427,3 +427,71 @@
     justify-self: end;
     margin-inline-end: -.5rem;
 }
+
+/* Dial hint: a finger (touch) or a mouse wheel over the minutes, plus one line of text. */
+.dial-hint {
+    position: absolute;
+    z-index: 2;
+    /* Lower-right edge of the minutes, clear of the digits. */
+    inset-block-start: calc(var(--dial-size) * .72);
+    inset-inline-end: -4%;
+    inline-size: clamp(2.25rem, 9cqi, 3.25rem);
+    color: var(--text);
+    pointer-events: none;
+}
+
+.dial-hint svg {
+    display: block;
+    inline-size: 100%;
+    overflow: visible;
+}
+
+.dial-hint-hand {
+    fill: var(--text);
+    stroke: var(--bg);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 4px 10px rgb(0 0 0 / .18));
+}
+
+.dial-hint--mouse {
+    inset-block-start: calc(var(--dial-size) * .18);
+    inset-inline-end: -1%;
+    inline-size: clamp(1.5rem, 6cqi, 2.25rem);
+}
+
+.dial-hint--mouse rect {
+    fill: var(--bg);
+    stroke: var(--text);
+    stroke-width: 3;
+}
+
+.dial-hint-wheel {
+    stroke: var(--text);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+}
+
+.dial-hint-caption {
+    position: absolute;
+    z-index: 2;
+    inset-block-end: calc(100% - .125rem);
+    inset-inline-start: 50%;
+    padding: .375rem .875rem;
+    border-radius: 999px;
+    background: var(--text);
+    color: var(--bg);
+    font-size: .75rem;
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+    box-shadow: var(--shadow-menu);
+    pointer-events: none;
+    transform: translateX(-50%);
+}
+
+@media (max-height: 35rem) {
+    .dial-hint-caption {
+        display: none;
+    }
+}

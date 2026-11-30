@@ -11,6 +11,11 @@ const liveStatus = page => page.locator('#timer-status');
 const label = page => page.locator('#timer-type-label');
 const display = page => page.locator('#timer-display');
 
+// The first-visit scroll hint is covered by its own test; keep it out of these flows.
+test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('guide.dial', JSON.stringify({ shown: 0, learned: true })));
+});
+
 function viewLink(url) {
     const address = new URL(url);
     address.hash = address.hash.split('/').slice(0, 3).join('/');

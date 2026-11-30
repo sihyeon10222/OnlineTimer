@@ -3,6 +3,8 @@ import '@fontsource-variable/archivo/wdth.css';
 import('./fonts.js');
 import './time-input.js';
 import './calendar.js';
+import { cancelDialHint, scheduleDialHint } from './guide-hint.js';
+import { openGuide } from './guide.js';
 import { setReels } from './reels.js';
 import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, isCountdown, isDateTime, randomHex, timerReading, transitionTimer } from './timer-model.js';
 import { decodeSnapshot, encodeSnapshot, normalizeLegacy, settingsFromLegacy, toLegacy } from './legacy.js';
@@ -304,8 +306,10 @@ function openRoute() {
     session = null;
     show('landing-view', !hash);
     show('timer-view', Boolean(hash));
-    // One theme button, placed bottom-right of whichever screen is showing.
-    el(hash ? 'timer-theme-slot' : 'landing-theme-slot').append(el('theme-toggle'));
+    // One help + theme pair, placed bottom-right of whichever screen is showing.
+    el(hash ? 'timer-theme-slot' : 'landing-theme-slot').append(el('corner-actions'));
+    // The scroll hint belongs to the create screen only.
+    if (hash) cancelDialHint(); else scheduleDialHint();
     if (!hash) {
         if (document.fullscreenElement === el('app')) void document.exitFullscreen().catch(() => {});
         renderLists(true);
@@ -1321,6 +1325,7 @@ for (const mode of displayModes) {
         renderFrame();
     };
 }
+el('help-btn').onclick = () => openGuide();
 el('theme-toggle').onclick = () => {
     const next = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
     setTheme(next, true);

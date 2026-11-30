@@ -38,6 +38,8 @@ function commit(input, value, direction) {
 
 function step(input, delta) {
     if (input.disabled || input.readOnly) return;
+    // The user found the wheel/drag/arrow gesture on their own: hints can stop teaching it.
+    dispatchEvent(new CustomEvent('dial-gesture'));
     if (isTwelveHour(input)) {
         const toggle = periodToggle(input);
         const hour = Number(input.value) || 12;
@@ -202,4 +204,22 @@ for (const input of document.querySelectorAll('.dial input')) {
     // First appearance: the dial spins up like the timer clock does.
     overlay.dialValue = Number(input.value) || 0;
     setReels(overlay, pad(overlay.dialValue), { entrance: true });
+}
+
+// Show values on a dial's reels at given times without touching the input (used by the hint).
+// `steps` is [[value, atMs], …]. Returns a function that rolls the reels back to the real value.
+export function previewDial(input, steps) {
+    const overlay = dialReels.get(input);
+    if (!overlay) return () => {};
+    let shown = Number(input.value) || 0;
+    const timers = steps.map(([value, at]) => setTimeout(() => {
+        setReels(overlay, pad(value), { down: value < shown });
+        shown = value;
+    }, at));
+    return () => {
+        timers.forEach(clearTimeout);
+        const value = Number(input.value) || 0;
+        if (shown !== value) setReels(overlay, pad(value), { down: value < shown });
+        overlay.dialValue = value;
+    };
 }

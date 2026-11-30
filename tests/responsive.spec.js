@@ -3,6 +3,11 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { encodeSnapshot, normalizeLegacy } from '../legacy.js';
 
+// The first-visit scroll hint is covered by its own test; keep it out of these flows.
+test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('guide.dial', JSON.stringify({ shown: 0, learned: true })));
+});
+
 const viewports = [
     [320, 568], [375, 667], [390, 844], [430, 932],
     [768, 1024], [820, 1180], [1024, 768],
