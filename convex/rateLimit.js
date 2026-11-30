@@ -7,11 +7,11 @@ import { ConvexError } from 'convex/values';
 export const LIMITS = {
     // New rows. Per-IP limits sit in front of these (the Vercel firewall on /api/gate); these
     // global caps are the backstop that keeps the free plan's storage and writes safe even if
-    // many addresses join in. A day's worth stays a few MB at most.
-    create: { rate: 30, periodMs: 60_000, burst: 60 },
-    createDaily: { rate: 3000, periodMs: 86_400_000, burst: 3000 },
-    snapshot: { rate: 30, periodMs: 60_000, burst: 60 },
-    snapshotDaily: { rate: 3000, periodMs: 86_400_000, burst: 3000 },
+    // many addresses join in. A day's worth stays well under a megabyte.
+    create: { rate: 30, periodMs: 60_000, burst: 30 },
+    createDaily: { rate: 500, periodMs: 86_400_000, burst: 500 },
+    snapshot: { rate: 30, periodMs: 60_000, burst: 30 },
+    snapshotDaily: { rate: 500, periodMs: 86_400_000, burst: 500 },
     // One timer: quick clicking is fine, a script hammering it is not.
     share: { rate: 30, periodMs: 60_000, burst: 30 },
     apply: { rate: 5, periodMs: 1_000, burst: 20 },
