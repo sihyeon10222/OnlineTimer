@@ -1135,10 +1135,13 @@ function setTheme(theme, animate = false) {
         root.setProperty('--reveal-y', `${y}px`);
         const transition = document.startViewTransition(() => applyTheme(dark));
         transition.ready.then(() => {
-            document.documentElement.animate(
+            const reveal = document.documentElement.animate(
                 { '--reveal': ['0px', `${radius}px`] },
-                { duration: 760, easing: 'cubic-bezier(.3, .7, .2, 1)', pseudoElement: '::view-transition-new(root)' }
+                // Hold the full radius until the transition is torn down: without this the circle
+                // snapped back to 0 for a frame or two and the old theme flashed through.
+                { duration: 760, easing: 'cubic-bezier(.3, .7, .2, 1)', fill: 'forwards', pseudoElement: '::view-transition-new(root)' }
             );
+            transition.finished.finally(() => reveal.cancel());
         }).catch(() => {});
         return;
     }
