@@ -1151,11 +1151,28 @@ function setTheme(theme, animate = false) {
     themeFade = setTimeout(() => document.documentElement.classList.remove('theme-fading'), 450);
 }
 
+const systemTheme = () => (colors.matches ? 'dark' : 'light');
+const THEME_KEY = 'theme';
+
+// Every visit opens in the device's dark/light setting. A theme picked with the button lasts
+// for this tab only (reloads included) and only while it differs from the device setting.
+function rememberTheme(theme) {
+    try {
+        if (theme === systemTheme()) sessionStorage.removeItem(THEME_KEY);
+        else sessionStorage.setItem(THEME_KEY, theme);
+    } catch { /* Private browsing may block storage. */ }
+}
+
+function forgetTheme() {
+    try { sessionStorage.removeItem(THEME_KEY); } catch { /* nothing stored */ }
+}
+
 function preferredTheme() {
-    const theme = read('theme');
-    let legacy;
-    try { legacy = localStorage.getItem('theme'); } catch { /* Private browsing may block storage. */ }
-    return theme || (['dark', 'light'].includes(legacy) ? legacy : colors.matches ? 'dark' : 'light');
+    // Older versions kept the pick forever, which stopped the site following the device.
+    try { localStorage.removeItem(THEME_KEY); } catch { /* storage blocked */ }
+    let picked;
+    try { picked = sessionStorage.getItem(THEME_KEY); } catch { /* storage blocked */ }
+    return picked === 'dark' || picked === 'light' ? picked : systemTheme();
 }
 
 function renderFrame() {
@@ -1386,9 +1403,13 @@ el('help-btn').onclick = () => openGuide();
 el('theme-toggle').onclick = () => {
     const next = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
     setTheme(next, true);
-    write('theme', next);
+    rememberTheme(next);
 };
-colors.addEventListener('change', () => setTheme(preferredTheme(), true));
+// Changing the device's dark/light setting always wins: drop any earlier pick and follow it.
+colors.addEventListener('change', () => {
+    forgetTheme();
+    setTheme(systemTheme(), true);
+});
 function routeChanged() {
     if (currentRoute() === lastRoute) return; // hashchange and popstate can both report one move
     openRoute();

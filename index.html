@@ -25,6 +25,15 @@
 </head>
 
 <body>
+    <script>
+        // Pick the theme before the first paint so a dark device never sees a white flash.
+        (function () {
+            var picked;
+            try { picked = sessionStorage.getItem('theme'); } catch (error) { /* storage blocked */ }
+            var dark = picked === 'dark' || (picked !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+            document.body.classList.toggle('dark-mode', dark);
+        })();
+    </script>
     <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <symbol id="icon-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 10v4l2 1.25M9 2.5h6M12 2.5V6m5.5 2 2-2"/></symbol>
         <symbol id="icon-stopwatch" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4m0 0 2.5-2.5M9 2.5h6M12 2.5V6m5.5 2 2-2"/></symbol>

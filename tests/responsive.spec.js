@@ -473,3 +473,40 @@ test('time fields take 24-hour entry, the wheel, arrow keys and vertical drags',
     await expect(hours).toHaveValue('01');
     await expect(minutes).toHaveValue('30');
 });
+
+test('the site opens in the device theme and follows device changes', async ({ page }) => {
+    const body = page.locator('body');
+    const picked = () => page.evaluate(() => sessionStorage.getItem('theme'));
+
+    // A value saved by an older version must not override the device on a new visit.
+    await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('theme', '"light"'); sessionStorage.setItem('seeded', '1'); } });
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(body).toHaveClass(/dark-mode/);
+    expect(await page.evaluate(() => localStorage.getItem('theme'))).toBeNull();
+
+    // A hand pick lasts for this tab, reloads included…
+    await page.locator('#theme-toggle').click();
+    await expect(body).not.toHaveClass(/dark-mode/);
+    expect(await picked()).toBe('light');
+    await page.reload();
+    await expect(body).not.toHaveClass(/dark-mode/);
+
+    // …until the device changes, which always wins.
+    // (A real device change takes a moment; let the browser report each one separately.)
+    const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.emulateMedia({ colorScheme: 'light' });
+    await settle();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(body).toHaveClass(/dark-mode/);
+    expect(await picked()).toBeNull();
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(body).not.toHaveClass(/dark-mode/);
+
+    // Picking the device's own theme stores nothing.
+    await page.locator('#theme-toggle').click();
+    await expect(body).toHaveClass(/dark-mode/);
+    await page.locator('#theme-toggle').click();
+    await expect(body).not.toHaveClass(/dark-mode/);
+    expect(await picked()).toBeNull();
+});
