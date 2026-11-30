@@ -960,6 +960,30 @@ async function linkForCopy(current) {
 // is first created on the server, then its view link is shared.
 let shareAfterCreate = null;
 
+// A short confirmation under the top bar; tapping share again restarts its timer.
+let toastTimer;
+function showToast(text) {
+    const toast = el('toast');
+    setText(el('toast-text'), text);
+    toast.dataset.visible = '';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => delete toast.dataset.visible, 2200);
+}
+
+let shareDoneTimer;
+function markShared() {
+    const button = el('share-btn');
+    el('share-icon').setAttribute('href', '#icon-check');
+    delete button.dataset.done;
+    void button.offsetWidth; // replay the pop when shared twice in a row
+    button.dataset.done = '';
+    clearTimeout(shareDoneTimer);
+    shareDoneTimer = setTimeout(() => {
+        delete button.dataset.done;
+        el('share-icon').setAttribute('href', '#icon-share');
+    }, 1600);
+}
+
 async function shareTimer() {
     const current = session;
     if (!current?.timer) return;
@@ -977,6 +1001,8 @@ async function shareTimer() {
         if (url) {
             try {
                 await navigator.share({ title: current.timer.name || 'Online Timer', url });
+                showToast('공유했습니다');
+                markShared();
                 return;
             } catch (error) {
                 if (error?.name === 'AbortError') return;
@@ -991,7 +1017,6 @@ async function copyLink() {
     if (!current?.timer || current.copying) return;
     current.copying = true;
     const feedback = el('timer-feedback');
-    setText(feedback, '공유 링크를 준비하고 있습니다.');
     const link = linkForCopy(current);
     try {
         let copied = false;
@@ -1019,9 +1044,11 @@ async function copyLink() {
             el('copy-dialog').showModal();
             el('copy-value').select();
         }
-        const result = copied ? '링크를 복사했습니다.' : '';
-        const original = fallback ? '짧은 링크를 만들 수 없어 원래 주소를 사용합니다.' : '';
-        setText(feedback, [result, original, copied && access].filter(Boolean).join(' '));
+        if (copied) {
+            showToast(access ? '링크를 복사했습니다 · 조작은 암호로' : '링크를 복사했습니다');
+            markShared();
+        }
+        setText(feedback, fallback ? '짧은 링크를 만들 수 없어 원래 주소를 사용합니다.' : '');
     } catch {
         if (session === current) setText(feedback, '공유 링크를 만들 수 없습니다. 다시 시도하세요.');
     } finally {
@@ -1037,10 +1064,25 @@ function setDisplayMode(mode) {
     }
 }
 
-function setTheme(theme) {
-    const dark = theme === 'dark';
+function applyTheme(dark) {
     document.body.classList.toggle('dark-mode', dark);
     el('theme-toggle').setAttribute('aria-pressed', dark);
+}
+
+// Switching themes cross-fades the page; the first paint does not animate.
+let themeFade;
+function setTheme(theme, animate = false) {
+    const dark = theme === 'dark';
+    if (document.body.classList.contains('dark-mode') === dark) return applyTheme(dark);
+    if (!animate || reducedMotion.matches) return applyTheme(dark);
+    if (document.startViewTransition) {
+        document.startViewTransition(() => applyTheme(dark));
+        return;
+    }
+    document.documentElement.classList.add('theme-fading');
+    applyTheme(dark);
+    clearTimeout(themeFade);
+    themeFade = setTimeout(() => document.documentElement.classList.remove('theme-fading'), 450);
 }
 
 function preferredTheme() {
@@ -1260,10 +1302,10 @@ for (const mode of displayModes) {
 }
 el('theme-toggle').onclick = () => {
     const next = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
-    setTheme(next);
+    setTheme(next, true);
     write('theme', next);
 };
-colors.addEventListener('change', () => setTheme(preferredTheme()));
+colors.addEventListener('change', () => setTheme(preferredTheme(), true));
 window.addEventListener('hashchange', () => {
     openRoute();
     window.scrollTo(0, 0);

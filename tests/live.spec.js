@@ -193,6 +193,8 @@ test('the deadline passcode works on another device and viewers only receive the
         await localDateInput(manager, 'new-target', Date.now() + 120000);
         await manager.getByRole('button', { name: '적용하기' }).click();
         await expect(viewer.locator('#timer-info')).not.toHaveText(before);
+        // Read the new deadline only once the manager's own screen shows it too.
+        await expect(manager.locator('#timer-info')).not.toHaveText(before);
         const updated = await manager.locator('#timer-info').innerText();
         await expect(viewer.locator('#timer-info')).toHaveText(updated);
         await localDateInput(creator, 'new-target', Date.now() + 180000);

@@ -1097,3 +1097,23 @@ input[type="date"].date-native {
     block-size: 3.25rem;
     min-block-size: 3.25rem;
 }
+
+/* Theme switch: a cross-fade of the whole page (View Transitions), or colour transitions as a fallback. */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 420ms;
+    animation-timing-function: var(--ease-out);
+}
+
+html.theme-fading,
+html.theme-fading *,
+html.theme-fading *::before,
+html.theme-fading *::after {
+    transition:
+        background-color 420ms var(--ease-out),
+        color 420ms var(--ease-out),
+        border-color 420ms var(--ease-out),
+        fill 420ms var(--ease-out),
+        box-shadow 420ms var(--ease-out),
+        -webkit-text-fill-color 420ms var(--ease-out) !important;
+}

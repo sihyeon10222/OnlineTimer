@@ -154,7 +154,7 @@ for (const [width, height] of viewports) {
             if (sampleWidths.includes(width)) await capture(page, `${width}-history`);
             await longTimer.click();
             await expect(page.locator('#timer-name-display')).toHaveText(longName);
-            await openMenu(page);
+            // The unit switch sits under the name, outside the menu.
             for (const mode of ['normal', 'minutes', 'seconds']) {
                 await page.locator(`#mode-${mode}-btn`).click();
                 await expect(page.locator(`#mode-${mode}-btn`)).toHaveAttribute('aria-pressed', 'true');
@@ -172,10 +172,7 @@ for (const [width, height] of viewports) {
             await page.locator('#back-to-home').click();
             await expect(page.locator('#create-title')).toBeFocused();
             await page.getByRole('link', { name: /프로젝트 마감/ }).click();
-            await openMenu(page);
             await page.locator('#mode-normal-btn').click();
-            await page.keyboard.press('Escape');
-            await expect(page.locator('#timer-menu')).toBeHidden();
             await expectLayout(page, 'deadline timer');
             if (sampleWidths.includes(width)) await capture(page, `${width}-deadline-timer`);
             await activateWithKeyboard(page, '#change-target-btn');
@@ -366,7 +363,6 @@ test('the clock fits wide glyphs and scaled layouts in both timer views', async 
         );
     });
 
-    await openMenu(page);
     for (const [mode, [selector, value]] of Object.entries(groupedValues)) {
         await page.locator(`#mode-${mode}-btn`).click();
         await expect(page.locator(`#timer-display ${selector}`)).toHaveText(value);
@@ -374,6 +370,7 @@ test('the clock fits wide glyphs and scaled layouts in both timer views', async 
     }
     if (!(await page.evaluate(() => document.fullscreenEnabled))) return;
 
+    await openMenu(page);
     await page.locator('#fullscreen-btn').click();
     await expect(page.locator('#app:fullscreen')).toBeVisible();
     await expect(page.locator('#timer-menu')).toBeHidden();
