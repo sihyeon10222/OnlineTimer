@@ -57,7 +57,7 @@ tests/              단위·브라우저 테스트
 - **접근 키**: 타이머를 만들면 브라우저가 무작위 키를 만들고, 서버는 SHA-256 해시(`accessHash`)만 저장합니다. 키를 가진 사람(만든 사람)이 모든 조작과 삭제, 암호 설정을 할 수 있습니다.
 - **공유 코드**: `shareLinks` 테이블에 코드의 해시와 대상(`view` / `control` / `manage` / `snapshot`)을 저장합니다. 공유하기 버튼은 항상 `view` 코드를 줍니다.
 - **조작 암호**: `pinHash`에 `pin:roomId:암호`의 해시를 저장합니다. `unlock`에 맞는 암호를 보내면 그때의 `pinVersion`이 묶인 `control`(종료 시점 타이머는 `manage`) 코드를 받습니다.
-  - 5번 틀리면 10분 잠금(`pinFailures`, `pinLockedUntil`). 잠금은 오류를 던지지 않고 결과 값으로 돌려줘, 실패 횟수 기록이 롤백되지 않게 합니다.
+  - 5번 틀리면 잠금(`pinFailures`, `pinLockedUntil`). 첫 잠금은 10분, 연속 잠금마다 두 배로 늘어 최대 24시간(`pinLocks`)이며, 맞는 암호를 넣거나 암호를 다시 설정하면 초기화됩니다. 잠금은 오류를 던지지 않고 결과 값으로 돌려줘, 실패 횟수 기록이 롤백되지 않게 합니다.
   - 암호를 바꾸거나 지우면 `pinVersion`이 올라가 이전에 발급한 코드가 모두 무효가 됩니다.
 - **삭제**: `remove`는 접근 키를 가진 사람만 호출할 수 있고, 타이머와 그 타이머의 공유 코드(`by_room` 인덱스)를 함께 지웁니다.
 
@@ -66,6 +66,7 @@ tests/              단위·브라우저 테스트
 `convex/schema.js`
 - `timers`: 이름, 모드(`duration`, `deadline`, `immediate`, `scheduled`), 단계(`ready`, `running`, `paused`), 값과 기준 시각, 해시된 키와 암호.
 - `shareLinks`: 공유 코드 해시와 대상.
+- `rateLimits`: 요청 속도 제한용 토큰 버킷(`convex/rateLimit.js`).
 
 `convex/timers.js`의 주요 함수
 
@@ -83,6 +84,25 @@ tests/              단위·브라우저 테스트
 
 시간 설정 타이머의 상한은 9,999,999시간(`MAX_HOURS`)입니다.
 
+### 남용 방지
+
+로그인이 없으므로 누구나 함수를 호출할 수 있습니다. Convex 함수는 호출한 IP를 모르기 때문에 제한은 전역 또는 타이머 단위로 겁니다(`convex/rateLimit.js`의 `LIMITS`).
+
+| 대상 | 버킷 | 한도 |
+| --- | --- | --- |
+| `create` (새 타이머) | 전역 | 분당 120, 순간 300 |
+| `share` 스냅숏 링크 | 전역 | 분당 120, 순간 300 |
+| `share` 타이머 링크 | 타이머별 | 분당 30 |
+| `apply` | 타이머별 | 초당 5, 순간 20 |
+| `setPin`, `remove` | 타이머별 | 분당 10 |
+| `unlock` | 타이머별 | 분당 10 (틀린 암호 잠금과 별도) |
+
+- 한도를 넘으면 `ConvexError('rateLimited')`를 던지고 아무것도 쓰지 않습니다. 화면은 "요청이 너무 많습니다"를 보여 줍니다.
+- 타이머별 버킷은 타이머가 존재하고 권한 확인을 통과한 뒤에만 만들어지므로, 없는 방 이름으로 행을 늘릴 수 없습니다. `remove`가 함께 지웁니다.
+- 전역 버킷은 공격 중에 정상 사용자의 생성도 잠시 막을 수 있습니다. 이 경우 한도를 올리기보다 아래 Vercel 방화벽과 Convex 사용량을 먼저 확인합니다.
+- 문자열 인자는 해시·조회 전에 길이를 확인합니다(`capped`, 이름 30자·스냅숏 2048자). 이름에는 제어 문자를 받지 않습니다.
+- 데이터는 자동으로 지우지 않습니다. 쌓이는 속도의 상한은 위 전역 한도입니다.
+
 ## 링크 미리보기
 
 - `vercel.json`이 `/s/:code`를 `api/share.js`로 보냅니다. 이 함수는 빌드된 `index.html`에 해당 타이머의 제목·설명·이미지 메타 태그를 넣어 돌려줍니다. 사람에게는 그대로 앱이 열립니다.
@@ -91,6 +111,10 @@ tests/              단위·브라우저 테스트
   - satori는 글꼴을 이름으로 캐시하므로 조각마다 고정된 이름을 씁니다.
 - 이미지 주소에는 분 단위 값(`v`)을 붙여, 주소로 캐시하는 메신저도 진행 중인 타이머 이미지를 갱신하게 합니다.
 - 함수는 빌드 때 `vite.config.js`가 내보내는 `dist/convex.json`에서 Convex 주소를 읽습니다.
+- 비용 방어:
+  - 이미지는 정해진 주소에서만 그립니다. `/api/og`(기본 카드, CDN 1일 캐시)와 `/api/og?code=CODE&v=분`(현재 분 ±2)만 렌더하고, 다른 쿼리나 형식이 틀린 코드, 없는 코드는 이 주소로 리다이렉트합니다. 임의의 쿼리로 CDN 캐시를 우회해 렌더를 반복시킬 수 없습니다.
+  - `/s/CODE`는 형식이 틀린 코드면 하루, 없는 코드면 1분 동안 CDN에 캐시합니다. `index.html`은 함수 인스턴스 메모리에 1분 동안 둡니다.
+  - Convex 조회는 2.5초, 함수 전체는 10초(`maxDuration`)를 넘기지 않습니다.
 
 ## 화면 구현 메모
 
@@ -179,5 +203,14 @@ npm run build
 1. Vercel 프로젝트에 Convex를 연결합니다. Vercel Marketplace에서 Preview와 Production을 선택하고 변수 접두사는 비워 둡니다.
 2. 각 환경에 맞는 `CONVEX_DEPLOY_KEY`가 있는지 확인합니다. Preview에는 Preview 배포 키, Production에는 Production 배포 키를 씁니다. 배포 키는 서버 빌드 환경에만 둡니다.
 3. Preview 배포에서 두 브라우저로 같은 링크를 열어 동기화, 조작 암호, 링크 미리보기를 확인한 뒤 운영에 반영합니다.
+
+### 운영 보호 설정 체크리스트
+
+코드 밖에서 대시보드로 거는 설정입니다.
+
+- **Vercel Firewall**: `/api/og`, `/api/share`, `/s/*`에 IP당 분당 60회 초과 시 429를 돌려주는 rate limit 규칙이 있습니다. 공격이 의심되면 Firewall에서 **Attack Challenge Mode**를 켭니다(사람은 브라우저 확인 후 통과, 봇은 차단).
+- **Vercel Spend Management**: 팀 설정 → Billing에서 지출 상한과 알림을 켭니다. 상한에 닿으면 프로젝트를 일시 중지하도록 할 수 있습니다.
+- **Convex 사용량**: 대시보드의 Usage에서 함수 호출·DB 대역폭·저장 용량을 확인하고, 플랜 한도 알림을 켭니다. 갑자기 `rateLimited` 오류가 늘면 공격 신호입니다.
+- Convex 주소(`*.convex.cloud`)는 공개되어 있고 Vercel 방화벽을 거치지 않으므로, Convex 쪽 방어는 위 함수 단위 한도가 전부입니다.
 
 참고: [Convex Vercel 배포 문서](https://docs.convex.dev/production/hosting/vercel)

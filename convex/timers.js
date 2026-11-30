@@ -3,10 +3,25 @@ import { ConvexError, v } from 'convex/values';
 import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, ROOM_ID, SHARE_CODE, createTimerState, isDateTime, transitionTimer } from '../timer-model.js';
 import { mode, phase } from './schema.js';
 import { decodeSnapshot } from '../legacy.js';
+import { ROOM_LIMITS, consume } from './rateLimit.js';
 
 const access = { roomId: v.string(), key: v.string() };
 const PIN_ATTEMPTS = 5;
 const PIN_LOCK_MS = 10 * 60 * 1000;
+const PIN_LOCK_MAX_MS = 24 * 60 * 60 * 1000;
+const MAX_SNAPSHOT = 2048;
+const MAX_NAME = 30;
+
+// Each lock in a row lasts twice as long as the last: 10 min, 20, 40, … up to a day.
+function pinLockMs(locks) {
+    return Math.min(PIN_LOCK_MAX_MS, PIN_LOCK_MS * 2 ** Math.max(0, locks - 1));
+}
+
+// Reject oversized strings before hashing or querying with them. Every id, key, code and pin
+// matched by a pattern is far shorter than this; free text has its own limit.
+function capped(...values) {
+    if (values.some(value => typeof value === 'string' && value.length > 128)) throw new ConvexError('invalid');
+}
 
 function findTimer(ctx, roomId) {
     return ctx.db.query('timers').withIndex('by_room', index => index.eq('roomId', roomId)).unique();
@@ -82,14 +97,20 @@ export const share = mutation({
     handler: async (ctx, { destination }) => {
         if ('snapshot' in destination) {
             const { snapshot, nonce } = destination;
-            if (!ROOM_ID.test(nonce) || !decodeSnapshot(snapshot, Date.now())) throw new ConvexError('invalid');
+            capped(nonce);
+            if (snapshot.length > MAX_SNAPSHOT || !ROOM_ID.test(nonce) || !decodeSnapshot(snapshot, Date.now())) {
+                throw new ConvexError('invalid');
+            }
+            await consume(ctx, 'snapshot');
             return saveShare(ctx, { role: 'snapshot', snapshot }, `share:snapshot:${nonce}:${snapshot}`);
         }
 
         const { roomId, key } = destination;
+        capped(roomId, key);
         if (!ROOM_ID.test(roomId)) throw new ConvexError('invalid');
         const timer = key === undefined ? await findTimer(ctx, roomId) : await matchingTimer(ctx, { roomId, key });
         if (!timer) throw new ConvexError('forbidden');
+        await consume(ctx, 'share', roomId);
 
         if (key && SHARE_CODE.test(key)) return key;
         // Owners share the view link; control is handed out by passcode.
@@ -146,7 +167,9 @@ export const create = mutation({
         }))
     },
     handler: async (ctx, { roomId, key, name, mode, pin, durationMs, targetAt, seed }) => {
-        if (!ROOM_ID.test(roomId) || !ACCESS_KEY.test(key) || name.length > 30) throw new ConvexError('invalid');
+        capped(roomId, key, pin);
+        if (!ROOM_ID.test(roomId) || !ACCESS_KEY.test(key) || name.length > MAX_NAME
+            || /\p{Cc}/u.test(name)) throw new ConvexError('invalid');
         if (pin !== undefined && !CONTROL_PIN.test(pin)) throw new ConvexError('invalidPin');
 
         const accessHash = await hashKey(key);
@@ -155,6 +178,7 @@ export const create = mutation({
             if (previous.accessHash !== accessHash) throw new ConvexError('collision');
             return clientTimer(previous);
         }
+        await consume(ctx, 'create');
 
         const now = Date.now();
         if (mode === 'duration' && (!Number.isInteger(durationMs) || durationMs < 1000 || durationMs > MAX_DURATION_MS)) {
@@ -193,8 +217,10 @@ const command = v.union(
 export const apply = mutation({
     args: { ...access, expectedRevision: v.number(), command },
     handler: async (ctx, args) => {
+        capped(args.roomId, args.key);
         const timer = await matchingTimer(ctx, args);
         if (!timer) throw new ConvexError('forbidden');
+        await consume(ctx, 'apply', args.roomId);
         if (timer.revision !== args.expectedRevision) {
             return { applied: false, reason: 'conflict', timer: clientTimer(timer) };
         }
@@ -216,25 +242,30 @@ export const apply = mutation({
 export const setPin = mutation({
     args: { ...access, pin: v.union(v.string(), v.null()) },
     handler: async (ctx, { roomId, key, pin }) => {
+        capped(roomId, key, pin);
         if (!ACCESS_KEY.test(key)) throw new ConvexError('forbidden');
         const timer = await matchingTimer(ctx, { roomId, key });
         if (!timer) throw new ConvexError('forbidden');
         if (pin !== null && !CONTROL_PIN.test(pin)) throw new ConvexError('invalidPin');
+        await consume(ctx, 'owner', roomId);
         await ctx.db.patch(timer._id, {
             pinHash: pin === null ? undefined : await hashPin(roomId, pin),
             pinVersion: (timer.pinVersion ?? 0) + 1,
             pinFailures: 0,
-            pinLockedUntil: undefined
+            pinLockedUntil: undefined,
+            pinLocks: undefined
         });
         return { hasPin: pin !== null };
     }
 });
 
 // Anyone with the view link: trade the passcode for a control link. Failures are counted and
-// returned (not thrown) so the count is saved; five misses lock the room for ten minutes.
+// returned (not thrown) so the count is saved; five misses lock the room, for ten minutes the
+// first time and twice as long each time after, until the right passcode is entered.
 export const unlock = mutation({
     args: { roomId: v.string(), pin: v.string() },
     handler: async (ctx, { roomId, pin }) => {
+        capped(roomId, pin);
         const timer = ROOM_ID.test(roomId) ? await findTimer(ctx, roomId) : null;
         if (!timer) return { ok: false, reason: 'missing' };
         if (!timer.pinHash) return { ok: false, reason: 'noPin' };
@@ -242,18 +273,20 @@ export const unlock = mutation({
         if (timer.pinLockedUntil && timer.pinLockedUntil > now) {
             return { ok: false, reason: 'locked', retryAt: timer.pinLockedUntil };
         }
+        await consume(ctx, 'unlock', roomId);
         if (!CONTROL_PIN.test(pin) || timer.pinHash !== await hashPin(roomId, pin)) {
             const failures = (timer.pinLockedUntil ? 0 : timer.pinFailures ?? 0) + 1;
             if (failures >= PIN_ATTEMPTS) {
-                const retryAt = now + PIN_LOCK_MS;
-                await ctx.db.patch(timer._id, { pinFailures: 0, pinLockedUntil: retryAt });
+                const pinLocks = (timer.pinLocks ?? 0) + 1;
+                const retryAt = now + pinLockMs(pinLocks);
+                await ctx.db.patch(timer._id, { pinFailures: 0, pinLockedUntil: retryAt, pinLocks });
                 return { ok: false, reason: 'locked', retryAt };
             }
             await ctx.db.patch(timer._id, { pinFailures: failures, pinLockedUntil: undefined });
             return { ok: false, reason: 'wrong', remaining: PIN_ATTEMPTS - failures };
         }
-        if (timer.pinFailures || timer.pinLockedUntil) {
-            await ctx.db.patch(timer._id, { pinFailures: 0, pinLockedUntil: undefined });
+        if (timer.pinFailures || timer.pinLockedUntil || timer.pinLocks) {
+            await ctx.db.patch(timer._id, { pinFailures: 0, pinLockedUntil: undefined, pinLocks: undefined });
         }
         const role = privateRole(timer);
         const target = { role, roomId, pinVersion: timer.pinVersion };
@@ -266,11 +299,17 @@ export const unlock = mutation({
 export const remove = mutation({
     args: access,
     handler: async (ctx, { roomId, key }) => {
+        capped(roomId, key);
         if (!ACCESS_KEY.test(key)) throw new ConvexError('forbidden');
         const timer = await matchingTimer(ctx, { roomId, key });
         if (!timer) {
             if (!ROOM_ID.test(roomId) || await findTimer(ctx, roomId)) throw new ConvexError('forbidden');
             return { removed: false };
+        }
+        await consume(ctx, 'owner', roomId);
+        for (const name of ROOM_LIMITS) {
+            const row = await ctx.db.query('rateLimits').withIndex('by_key', index => index.eq('key', `${name}:${roomId}`)).unique();
+            if (row) await ctx.db.delete(row._id);
         }
         const links = await ctx.db.query('shareLinks').withIndex('by_room', index => index.eq('target.roomId', roomId)).collect();
         for (const link of links) await ctx.db.delete(link._id);
