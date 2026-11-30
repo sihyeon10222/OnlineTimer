@@ -93,6 +93,48 @@ test('token bucket allows a burst, refuses beyond it and refills over time', asy
     assert.equal(takeToken(bucket, limit, now - 5000).ok, false);
 });
 
+test('a caller may add 60 new rows an hour, counted from its first request', async () => {
+    const { admitCaller, CALLER_WINDOW_MS } = await import('../convex/rateLimit.js');
+    let bucket = null;
+    for (let i = 0; i < 60; i += 1) {
+        const result = admitCaller(bucket, now + i * 1000);
+        assert.equal(result.ok, true);
+        bucket = result.bucket;
+    }
+    assert.equal(bucket.updatedAt, now);
+    const refused = admitCaller(bucket, now + 30 * 60 * 1000);
+    assert.equal(refused.ok, false);
+    assert.equal(refused.retryAt, now + CALLER_WINDOW_MS);
+    assert.equal(refused.bucket, null);
+    assert.equal(admitCaller(bucket, now + CALLER_WINDOW_MS - 1).ok, false);
+    // When the hour is over a new one starts with this request.
+    const after = admitCaller(bucket, now + CALLER_WINDOW_MS);
+    assert.deepEqual(after, { ok: true, bucket: { tokens: 1, updatedAt: now + CALLER_WINDOW_MS } });
+});
+
+test('a human check is asked for when a caller or the whole site creates unusually fast', async () => {
+    const { LIMITS, needsHumanCheck, tokensLeft } = await import('../convex/rateLimit.js');
+    const base = { callerCount: 0, minuteLeft: 30, dayLeft: 500, minuteLimit: LIMITS.create, dayLimit: LIMITS.createDaily, oddClient: false };
+    assert.equal(needsHumanCheck(base), false);
+    assert.equal(needsHumanCheck({ ...base, callerCount: 9 }), false);
+    assert.equal(needsHumanCheck({ ...base, callerCount: 10 }), true);
+    // Many addresses (VPNs, proxies) together: half the minute or the day used, so everyone is checked.
+    assert.equal(needsHumanCheck({ ...base, minuteLeft: 14.9 }), true);
+    assert.equal(needsHumanCheck({ ...base, dayLeft: 249 }), true);
+    assert.equal(needsHumanCheck({ ...base, oddClient: true }), true);
+    assert.equal(tokensLeft(null, LIMITS.create, now), 30);
+    assert.equal(tokensLeft({ tokens: 0, updatedAt: now }, LIMITS.create, now + 30_000), 15);
+});
+
+test('callers are one IPv4 address or one IPv6 /64 network', async () => {
+    const { callerNetwork } = await import('../api/_lib/backend.js');
+    assert.equal(callerNetwork('203.0.113.7'), '203.0.113.7');
+    assert.equal(callerNetwork('::ffff:203.0.113.7'), '203.0.113.7');
+    assert.equal(callerNetwork('2001:db8:abcd:12:1::5'), callerNetwork('2001:db8:abcd:12:ffff:1:2:3'));
+    assert.notEqual(callerNetwork('2001:db8:abcd:12::1'), callerNetwork('2001:db8:abcd:13::1'));
+    assert.equal(callerNetwork('2001:db8::1'), callerNetwork('2001:0db8:0000:0000:9::1'));
+});
+
 test('edit renames any timer and moves only an end-time countdown', () => {
     const now = Date.UTC(2026, 0, 1);
     const duration = createTimerState({ mode: 'duration', name: 'a', durationMs: 60000 }, now);

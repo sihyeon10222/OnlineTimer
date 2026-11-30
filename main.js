@@ -31,7 +31,10 @@ const errors = {
     missingBackend: '실시간 서버가 설정되지 않았습니다.',
     invalidPin: '조작 암호는 숫자 4~12자리로 입력하세요.',
     tooLongName: `이름은 ${MAX_NAME}자까지 쓸 수 있습니다.`,
-    rateLimited: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.'
+    rateLimited: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.',
+    blocked: '한 시간에 만들 수 있는 개수(60개)를 넘었습니다. 잠시 후 다시 시도하세요.',
+    captchaCancelled: '사람인지 확인해야 만들 수 있습니다.',
+    captchaUnavailable: '사람인지 확인하지 못했습니다. 연결을 확인하고 다시 시도하세요.'
 };
 
 let session;
@@ -232,7 +235,12 @@ function withPin(settings) {
 }
 
 function message(error, fallback) {
-    return errors[error?.data ?? error?.message] ?? fallback;
+    const key = error?.data ?? error?.message;
+    if (key === 'blocked' && error.retryAt) {
+        const time = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' }).format(error.retryAt);
+        return `한 시간에 만들 수 있는 개수(60개)를 넘었습니다. ${time} 이후에 다시 만들 수 있습니다.`;
+    }
+    return errors[key] ?? fallback;
 }
 
 function creationSignature(settings, current) {
