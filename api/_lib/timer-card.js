@@ -66,9 +66,12 @@ export async function loadCard(code, origin) {
     };
 }
 
+// The site's own address. The host comes from the request URL (the domain Vercel routed), never
+// from x-forwarded-host: these functions fetch index.html and convex.json from this origin and
+// serve what they get, so a forged host would let a caller choose that content.
 export function requestOrigin(request) {
     const url = new URL(request.url);
-    const host = request.headers.get('x-forwarded-host') ?? url.host;
-    const protocol = request.headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '');
-    return `${protocol}://${host}`;
+    const forwarded = request.headers.get('x-forwarded-proto');
+    const protocol = forwarded === 'https' || forwarded === 'http' ? forwarded : url.protocol.replace(':', '');
+    return `${protocol}://${url.host}`;
 }
