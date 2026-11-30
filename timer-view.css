@@ -5,7 +5,7 @@
 
 .timer-page {
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
     justify-items: center;
     gap: clamp(.5rem, 1.5vh, 1rem);
     min-block-size: calc(100dvh - max(1rem, env(safe-area-inset-bottom)));
@@ -352,13 +352,12 @@
 
 /*
  * Slot-machine reels. The transparent real digit keeps width, baseline and text.
- * ::after is a strip of six 0–9 cycles (61 lines, 1.5 line-height) positioned as a percentage
- * of its own height, so font-size changes never disturb a roll. reels.js animates it.
+ * ::after is a three-line strip (previous, current, next digit; set by reels.js in data-strip)
+ * shifted by --f, a fraction of a line. Lines are 1.5em apart and the window is one line.
  *
- * The window is one strip line (1.5em; negative margins keep the layout). In the clock face the
- * digit glyph sits at .385em–1.095em of that line (Archivo, measured), so the mask is fully
- * opaque just around the glyph and fades out within .11em beyond it: at rest the digit is
- * untouched, and while rolling a digit vanishes as soon as it leaves the row.
+ * In the clock face the digit glyph sits at .385em–1.095em of that line (Archivo, measured), so
+ * the mask is fully opaque just around the glyph and fades out within .11em beyond it: at rest
+ * the digit is untouched, and while rolling a digit vanishes as soon as it leaves the row.
  */
 .reel {
     position: relative;
@@ -381,6 +380,78 @@
     line-height: 1.5;
     text-align: center;
     white-space: pre;
-    transform: translateY(calc(var(--d, 20) * -100% / 61));
-    content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0";
+    transform: translateY(calc((1 + var(--f, 0)) * -100% / 3));
+    filter: blur(var(--blur, 0em));
+    content: attr(data-strip);
+}
+
+/* Unit switch sits right under the digits, small and centred. */
+.timer-face .display-mode-container {
+    inline-size: min(100%, 13rem);
+}
+
+.timer-face .display-mode-container button {
+    font-size: .8125rem;
+}
+
+/* Bottom row: the main button centred, the theme button at the right. */
+.timer-bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: .5rem;
+    inline-size: 100%;
+}
+
+.timer-bottom > .timer-controls {
+    grid-column: 2;
+    inline-size: auto;
+}
+
+.timer-bottom > .theme-slot {
+    grid-column: 3;
+    justify-self: end;
+    margin-inline-end: -.5rem;
+}
+
+@media (max-width: 30rem) {
+    .timer-bottom {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .timer-bottom > .timer-controls {
+        grid-column: 1;
+        inline-size: 100%;
+    }
+
+    .timer-bottom > .theme-slot {
+        grid-column: 2;
+    }
+}
+
+/* Under the button: when it ends (or started). */
+.timer-bottom + .timer-info {
+    margin-block-start: -.25rem;
+}
+
+#app:fullscreen :is(#display-modes, .theme-slot) {
+    display: none;
+}
+
+/* The share icon briefly becomes a check after copying. */
+#share-btn[data-done] {
+    color: var(--positive);
+}
+
+#share-btn .icon {
+    transition: transform var(--motion-pop) var(--ease-bounce);
+}
+
+#share-btn[data-done] .icon {
+    animation: share-done var(--motion-pop) var(--ease-bounce);
+}
+
+@keyframes share-done {
+    from { transform: scale(.6); }
+    to { transform: none; }
 }

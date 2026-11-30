@@ -3,6 +3,8 @@ import '@fontsource-variable/archivo/wdth.css';
 import('./fonts.js');
 import './time-input.js';
 import './calendar.js';
+import { cancelDialHint, scheduleDialHint } from './guide-hint.js';
+import { openGuide } from './guide.js';
 import { setReels } from './reels.js';
 import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, isCountdown, isDateTime, randomHex, timerReading, transitionTimer } from './timer-model.js';
 import { decodeSnapshot, encodeSnapshot, normalizeLegacy, settingsFromLegacy, toLegacy } from './legacy.js';
@@ -19,7 +21,8 @@ const clockNumber = new Intl.NumberFormat('ko-KR');
 const statusNames = { ready: '시작 전', running: '진행 중', paused: '일시정지', waiting: '시작 대기 중', finished: '종료됨' };
 const modeNames = { duration: '타이머', deadline: '종료 시점 타이머', immediate: '스톱워치', scheduled: '예약 스톱워치' };
 const errors = {
-    invalidDuration: '1초 이상 99시간 59분 59초 이하로 설정하세요.',
+    invalidDuration: '1초 이상으로 설정하세요.',
+    tooLong: '9,999,999시간까지 설정할 수 있습니다.',
     invalidDate: '날짜와 시간을 확인하세요.',
     futureRequired: '종료 시각은 현재보다 뒤로 설정하세요.',
     conflict: '다른 기기의 변경을 반영했습니다. 다시 조작할 수 있습니다.',
@@ -207,8 +210,11 @@ function formSettings() {
         const seconds = Number(el('countdown-seconds').value);
         const durationMs = (hours * 3600 + minutes * 60 + seconds) * 1000;
         if (![hours, minutes, seconds].every(Number.isInteger) || hours < 0 || minutes < 0 || minutes > 59
-            || seconds < 0 || seconds > 59 || durationMs < 1000 || durationMs > MAX_DURATION_MS) {
+            || seconds < 0 || seconds > 59 || durationMs < 1000) {
             throw new Error('invalidDuration');
+        }
+        if (durationMs > MAX_DURATION_MS) {
+            throw new Error('tooLong');
         }
         return { name, mode, durationMs };
     }
@@ -293,17 +299,49 @@ function resetView() {
     el('timer-display').removeAttribute('aria-busy');
 }
 
-// A shared /s/CODE path opens the same screen as #s/CODE.
-const sharedPath = window.location.pathname.match(/^\/s\/([A-Za-z0-9_-]{22})\/?$/);
-if (sharedPath) history.replaceState(null, '', `/${window.location.search}#s/${sharedPath[1]}`);
+// The screen comes from the hash, or from a short /s/CODE path (shared links and the address
+// bar of an open live timer, see showShortAddress).
+function currentRoute() {
+    if (window.location.hash) return window.location.hash;
+    const shared = window.location.pathname.match(/^\/s\/([A-Za-z0-9_-]{22})\/?$/);
+    return shared ? `#s/${shared[1]}` : '';
+}
 
+// Show the short view link in the address bar instead of the long private one, so copying the
+// address shares the same link as 공유하기, never the control key. Access is restored on return
+// from this device's saved list (see savedAccess).
+function showShortAddress(current) {
+    if (session !== current || !current.isLive || !current.viewShare) return;
+    const path = `/s/${current.viewShare}`;
+    if (window.location.pathname === path && !window.location.hash) return;
+    history.replaceState(history.state, '', `${path}${window.location.search}`);
+    lastRoute = currentRoute();
+}
+
+// Control this device already has for a timer (as its creator, or by passcode).
+function savedAccess(roomId) {
+    const saved = getList('liveTimers').find(item => item.id === roomId);
+    if (!saved?.hash) return null;
+    const route = saved.hash.startsWith('#/live/') ? parseLiveHash(saved.hash) : null;
+    if (route?.key) return route;
+    const code = parseShareHash(saved.hash);
+    return code ? { roomId, role: saved.mode === 'deadline' ? 'manage' : 'control', key: code } : null;
+}
+
+let lastRoute;
 function openRoute() {
     resetView();
     setDisplayMode('normal');
-    const hash = window.location.hash;
+    const hash = currentRoute();
+    lastRoute = hash;
+    if (!hash && window.location.pathname !== '/') history.replaceState(history.state, '', `/${window.location.search}`);
     session = null;
     show('landing-view', !hash);
     show('timer-view', Boolean(hash));
+    // One help + theme pair, placed bottom-right of whichever screen is showing.
+    el(hash ? 'timer-theme-slot' : 'landing-theme-slot').append(el('corner-actions'));
+    // The scroll hint belongs to the create screen only.
+    if (hash) cancelDialHint(); else scheduleDialHint();
     if (!hash) {
         if (document.fullscreenElement === el('app')) void document.exitFullscreen().catch(() => {});
         renderLists(true);
@@ -318,7 +356,7 @@ function openRoute() {
         Object.assign(current, { isLive: true, connection: 'connecting' });
         void openShortLink(current, code);
     } else if (route) {
-        watchRoute(current, route);
+        watchRoute(current, route.key ? route : savedAccess(route.roomId) ?? route);
     } else {
         const legacy = readLegacyHash(hash);
         Object.assign(current, { timer: legacy.timer, legacyId: legacy.id, role: 'local' });
@@ -354,8 +392,12 @@ async function openShortLink(current, code) {
             if (timer) current.snapshotShare = { snapshot: encodeSnapshot(timer), code };
         } else {
             const { roomId, role } = target;
-            watchRoute(current, { roomId, role, key: role === 'view' ? undefined : code });
-            if (role === 'view') current.viewShare = code;
+            const access = role === 'view' ? savedAccess(roomId) : null;
+            watchRoute(current, access ?? { roomId, role, key: role === 'view' ? undefined : code });
+            if (role === 'view') {
+                current.viewShare = code;
+                showShortAddress(current);
+            }
         }
         render();
     } catch (error) {
@@ -421,6 +463,10 @@ async function refreshConnection(current) {
         current.online = Boolean(timer) && navigator.onLine;
         current.connectedOnce = true;
         prepareShare(current);
+        if (pinAfterCreate && pinAfterCreate === current.roomId && current.allowed) {
+            pinAfterCreate = null;
+            queueMicrotask(openPinDialog);
+        }
         acceptSnapshot(current, timer);
     } catch (error) {
         if (!active()) return;
@@ -483,7 +529,9 @@ function render() {
     setActionLabel('share-btn', 'share-label', '공유하기');
     // Only the creator (private key) sets the passcode; viewers trade it for control.
     const owner = Boolean(timer && current.isLive && current.allowed && ACCESS_KEY.test(current.key ?? ''));
-    show('pin-btn', owner);
+    // A timer kept only on this device can get a passcode too: it moves to the server first.
+    const movable = Boolean(timer && !current.isLive && settingsFromLegacy(timer, Date.now()));
+    show('pin-btn', owner || movable);
     setText(el('pin-label'), timer?.hasPin ? '조작 암호 변경' : '조작 암호 설정');
     show('unlock-btn', Boolean(timer && current.isLive && timer.hasPin && !current.allowed && current.online));
     show('alarm-btn', Boolean(timer && isCountdown(timer)));
@@ -926,6 +974,7 @@ function prepareShare(current) {
     current.viewSharePending = createShareLink({ roomId: current.roomId })
         .then(code => {
             current.viewShare ??= code;
+            showShortAddress(current);
             if (shareAfterCreate === current.roomId && session === current) {
                 shareAfterCreate = null;
                 void copyLink();
@@ -960,6 +1009,29 @@ async function linkForCopy(current) {
 // is first created on the server, then its view link is shared.
 let shareAfterCreate = null;
 
+// Copy/share confirmation: on screen the share icon turns into a check (markShared); screen
+// readers hear the words through a hidden live region.
+let toastTimer;
+function showToast(text) {
+    setText(el('toast-text'), text);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => setText(el('toast-text'), ''), 2200);
+}
+
+let shareDoneTimer;
+function markShared() {
+    const button = el('share-btn');
+    el('share-icon').setAttribute('href', '#icon-check');
+    delete button.dataset.done;
+    void button.offsetWidth; // replay the pop when shared twice in a row
+    button.dataset.done = '';
+    clearTimeout(shareDoneTimer);
+    shareDoneTimer = setTimeout(() => {
+        delete button.dataset.done;
+        el('share-icon').setAttribute('href', '#icon-share');
+    }, 1600);
+}
+
 async function shareTimer() {
     const current = session;
     if (!current?.timer) return;
@@ -977,6 +1049,8 @@ async function shareTimer() {
         if (url) {
             try {
                 await navigator.share({ title: current.timer.name || 'Online Timer', url });
+                showToast('공유했습니다');
+                markShared();
                 return;
             } catch (error) {
                 if (error?.name === 'AbortError') return;
@@ -991,7 +1065,6 @@ async function copyLink() {
     if (!current?.timer || current.copying) return;
     current.copying = true;
     const feedback = el('timer-feedback');
-    setText(feedback, '공유 링크를 준비하고 있습니다.');
     const link = linkForCopy(current);
     try {
         let copied = false;
@@ -1019,9 +1092,11 @@ async function copyLink() {
             el('copy-dialog').showModal();
             el('copy-value').select();
         }
-        const result = copied ? '링크를 복사했습니다.' : '';
-        const original = fallback ? '짧은 링크를 만들 수 없어 원래 주소를 사용합니다.' : '';
-        setText(feedback, [result, original, copied && access].filter(Boolean).join(' '));
+        if (copied) {
+            showToast(access ? '링크를 복사했습니다 · 조작은 암호로' : '링크를 복사했습니다');
+            markShared();
+        }
+        setText(feedback, fallback ? '짧은 링크를 만들 수 없어 원래 주소를 사용합니다.' : '');
     } catch {
         if (session === current) setText(feedback, '공유 링크를 만들 수 없습니다. 다시 시도하세요.');
     } finally {
@@ -1037,17 +1112,67 @@ function setDisplayMode(mode) {
     }
 }
 
-function setTheme(theme) {
-    const dark = theme === 'dark';
+function applyTheme(dark) {
     document.body.classList.toggle('dark-mode', dark);
     el('theme-toggle').setAttribute('aria-pressed', dark);
 }
 
+// Switching themes cross-fades the page; the first paint does not animate.
+let themeFade;
+function setTheme(theme, animate = false) {
+    const dark = theme === 'dark';
+    if (document.body.classList.contains('dark-mode') === dark) return applyTheme(dark);
+    if (!animate || reducedMotion.matches) return applyTheme(dark);
+    if (document.startViewTransition) {
+        // Ink spreading from the theme button: the new theme is revealed through a soft-edged
+        // circle that grows from the button until it covers the farthest corner.
+        const button = el('theme-toggle').getBoundingClientRect();
+        const x = button.width ? button.left + button.width / 2 : innerWidth / 2;
+        const y = button.height ? button.top + button.height / 2 : innerHeight / 2;
+        const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 64;
+        const root = document.documentElement.style;
+        root.setProperty('--reveal-x', `${x}px`);
+        root.setProperty('--reveal-y', `${y}px`);
+        const transition = document.startViewTransition(() => applyTheme(dark));
+        transition.ready.then(() => {
+            const reveal = document.documentElement.animate(
+                { '--reveal': ['0px', `${radius}px`] },
+                // Hold the full radius until the transition is torn down: without this the circle
+                // snapped back to 0 for a frame or two and the old theme flashed through.
+                { duration: 760, easing: 'cubic-bezier(.3, .7, .2, 1)', fill: 'forwards', pseudoElement: '::view-transition-new(root)' }
+            );
+            transition.finished.finally(() => reveal.cancel());
+        }).catch(() => {});
+        return;
+    }
+    document.documentElement.classList.add('theme-fading');
+    applyTheme(dark);
+    clearTimeout(themeFade);
+    themeFade = setTimeout(() => document.documentElement.classList.remove('theme-fading'), 450);
+}
+
+const systemTheme = () => (colors.matches ? 'dark' : 'light');
+const THEME_KEY = 'theme';
+
+// Every visit opens in the device's dark/light setting. A theme picked with the button lasts
+// for this tab only (reloads included) and only while it differs from the device setting.
+function rememberTheme(theme) {
+    try {
+        if (theme === systemTheme()) sessionStorage.removeItem(THEME_KEY);
+        else sessionStorage.setItem(THEME_KEY, theme);
+    } catch { /* Private browsing may block storage. */ }
+}
+
+function forgetTheme() {
+    try { sessionStorage.removeItem(THEME_KEY); } catch { /* nothing stored */ }
+}
+
 function preferredTheme() {
-    const theme = read('theme');
-    let legacy;
-    try { legacy = localStorage.getItem('theme'); } catch { /* Private browsing may block storage. */ }
-    return theme || (['dark', 'light'].includes(legacy) ? legacy : colors.matches ? 'dark' : 'light');
+    // Older versions kept the pick forever, which stopped the site following the device.
+    try { localStorage.removeItem(THEME_KEY); } catch { /* storage blocked */ }
+    let picked;
+    try { picked = sessionStorage.getItem(THEME_KEY); } catch { /* storage blocked */ }
+    return picked === 'dark' || picked === 'light' ? picked : systemTheme();
 }
 
 function renderFrame() {
@@ -1111,7 +1236,10 @@ el('saved-toggle').onclick = event => {
     else panel.removeAttribute('aria-hidden');
     event.currentTarget.setAttribute('aria-expanded', !panel.inert);
 };
-el('back-to-home').onclick = () => { window.location.hash = ''; };
+el('back-to-home').onclick = () => {
+    history.pushState(null, '', `/${window.location.search}`);
+    routeChanged();
+};
 el('retry-btn').onclick = openRoute;
 el('reset-btn').onclick = () => performCommand({ type: 'reset' });
 el('restart-btn').onclick = () => performCommand({ type: 'restart' });
@@ -1193,13 +1321,23 @@ el('unlock-form').onsubmit = async event => {
     }
 };
 
-el('pin-btn').onclick = () => {
+function openPinDialog() {
     el('new-pin').value = '';
     setText(el('pin-feedback'), '');
     setText(el('pin-title'), session?.timer?.hasPin ? '조작 암호 변경' : '조작 암호 설정');
     show('clear-pin-btn', Boolean(session?.timer?.hasPin));
     focusOpener('pin-btn');
     el('pin-dialog').showModal();
+}
+
+// For a timer kept only on this device: create it on the server, then ask for the passcode.
+let pinAfterCreate = null;
+el('pin-btn').onclick = async () => {
+    const current = session;
+    if (!current?.timer) return;
+    if (current.isLive) return openPinDialog();
+    const settings = settingsFromLegacy(current.timer, Date.now());
+    if (settings) pinAfterCreate = await create(settings, el('timer-feedback'), current) ?? null;
 };
 el('cancel-pin-btn').onclick = () => el('pin-dialog').close();
 
@@ -1253,23 +1391,34 @@ document.addEventListener('fullscreenchange', () => {
 el('alarm-btn').onclick = toggleAlarm;
 for (const mode of displayModes) {
     el(`mode-${mode}-btn`).onclick = () => {
+        if (mode === displayMode) return;
         setDisplayMode(mode);
-        // Redraw now so the clock never shows the previous unit's layout for a frame.
+        // The clock is rebuilt in the new unit: spin it in like on entry, and redraw now so the
+        // previous unit's layout never shows for a frame.
+        if (session) session.reelsShown = false;
         renderFrame();
     };
 }
+el('help-btn').onclick = () => openGuide();
 el('theme-toggle').onclick = () => {
     const next = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
-    setTheme(next);
-    write('theme', next);
+    setTheme(next, true);
+    rememberTheme(next);
 };
-colors.addEventListener('change', () => setTheme(preferredTheme()));
-window.addEventListener('hashchange', () => {
+// Changing the device's dark/light setting always wins: drop any earlier pick and follow it.
+colors.addEventListener('change', () => {
+    forgetTheme();
+    setTheme(systemTheme(), true);
+});
+function routeChanged() {
+    if (currentRoute() === lastRoute) return; // hashchange and popstate can both report one move
     openRoute();
     window.scrollTo(0, 0);
     if (document.fullscreenElement === el('app')) el('app').scrollTop = 0;
-    el(window.location.hash ? 'timer-name-display' : 'create-title').focus({ preventScroll: true });
-});
+    el(currentRoute() ? 'timer-name-display' : 'create-title').focus({ preventScroll: true });
+}
+window.addEventListener('hashchange', routeChanged);
+window.addEventListener('popstate', routeChanged);
 window.addEventListener('offline', () => {
     if (!session?.isLive) return;
     session.online = false;

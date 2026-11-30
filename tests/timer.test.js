@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CONTROL_PIN, createTimerState, timerReading, transitionTimer } from '../timer-model.js';
+import { CONTROL_PIN, MAX_DURATION_MS, MAX_HOURS, createTimerState, timerReading, transitionTimer } from '../timer-model.js';
 import { decodeSnapshot, encodeSnapshot, normalizeLegacy, settingsFromLegacy, toLegacy } from '../legacy.js';
 
 const now = 1760000000000;
@@ -60,4 +60,15 @@ test('legacy saved state and compact snapshots retain elapsed time, name and abs
 test('control passcodes are 4 to 12 digits', () => {
     for (const pin of ['0000', '1234', '123456789012']) assert.ok(CONTROL_PIN.test(pin), pin);
     for (const pin of ['', '123', '1234567890123', '12a4', ' 1234', '１２３４']) assert.ok(!CONTROL_PIN.test(pin), pin);
+});
+
+test('countdowns go up to 9,999,999:59:59 and still end at a valid time', () => {
+    assert.equal(MAX_HOURS, 9_999_999);
+    assert.equal(MAX_DURATION_MS, ((9_999_999 * 3600) + 59 * 60 + 59) * 1000);
+    const longest = createTimerState({ mode: 'duration', name: '', durationMs: MAX_DURATION_MS }, now);
+    const running = command(longest, 'start', now);
+    const reading = timerReading(running, now + 1000);
+    assert.equal(reading.status, 'running');
+    assert.equal(reading.valueMs, MAX_DURATION_MS - 1000);
+    assert.ok(Number.isSafeInteger(reading.endAt) && !Number.isNaN(new Date(reading.endAt).getTime()));
 });
