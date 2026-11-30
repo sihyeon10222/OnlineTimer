@@ -462,3 +462,45 @@ test('sharing suggests a passcode once, and editing renames the timer everywhere
         await context.close();
     }
 });
+
+test('without the server the timer keeps showing from its last known state', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+    const viewerContext = await browser.newContext();
+    try {
+        const creator = await context.newPage();
+        await creator.goto(baseURL);
+        await creator.locator('#timer-name-input').fill('오프라인');
+        await creator.getByRole('button', { name: '타이머 생성하기' }).click();
+        await expect(liveStatus(creator)).toHaveText('실시간 연결됨');
+        await creator.locator('#toggle-btn').click();
+        await expect(label(creator)).toContainText('진행 중');
+        const viewUrl = await copiedShortLink(creator, '#share-btn', viewLink(await privateLink(creator, baseURL)));
+
+        const viewer = await viewerContext.newPage();
+        await viewer.addInitScript(() => localStorage.setItem('guide.dial', JSON.stringify({ shown: 0, learned: true })));
+        await viewer.goto(viewUrl);
+        await expect(label(viewer)).toContainText('진행 중');
+
+        // The connection drops while watching: the clock goes on.
+        await viewerContext.setOffline(true);
+        await expect(liveStatus(viewer)).toContainText('서버 연결 끊김', { timeout: 15000 });
+        const before = await display(viewer).innerText();
+        await expect.poll(() => display(viewer).innerText()).not.toBe(before);
+        await viewerContext.setOffline(false);
+        await expect(liveStatus(viewer)).toHaveText(/실시간 연결됨/, { timeout: 15000 });
+
+        const server = /127\.0\.0\.1:3210|localhost:3210/;
+        await viewer.routeWebSocket(server, ws => ws.close());
+        await viewer.route(server, route => route.abort());
+        // Reload with the server unreachable: the short link and the clock come from the last visit.
+        await viewer.reload();
+        await expect(viewer.locator('#timer-name-display')).toHaveText('오프라인');
+        await expect(liveStatus(viewer)).toContainText('마지막 상태', { timeout: 15000 });
+        const first = await display(viewer).innerText();
+        await expect.poll(() => display(viewer).innerText()).not.toBe(first);
+        await expect(viewer.locator('#toggle-btn')).toBeHidden();
+    } finally {
+        await viewerContext.close();
+        await context.close();
+    }
+});

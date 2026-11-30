@@ -368,6 +368,7 @@ function openRoute() {
 
 function watchRoute(current, route) {
     Object.assign(current, route, { isLive: true, connection: 'connecting' });
+    useCachedTimer(current);
     try {
         current.stop = watchLiveTimer(current.roomId, timer => {
             if (session === current) acceptSnapshot(current, timer);
@@ -383,7 +384,17 @@ function watchRoute(current, route) {
 
 async function openShortLink(current, code) {
     try {
-        const target = await resolveShareLink(code);
+        let target;
+        try {
+            target = await resolveShareLink(code);
+            if (target && target.role !== 'snapshot') writeCache(SHARE_CACHE_KEY, code, { roomId: target.roomId, role: target.role });
+            else if (target) writeCache(SHARE_CACHE_KEY, code, { role: 'snapshot', snapshot: target.snapshot });
+            else writeCache(SHARE_CACHE_KEY, code, null);
+        } catch (error) {
+            // No server: open the link from where it led last time, if this device knows.
+            target = cacheEntries(SHARE_CACHE_KEY)[code];
+            if (!target) throw error;
+        }
         if (session !== current) return;
         if (!target) {
             current.connection = 'missing';
@@ -406,9 +417,50 @@ async function openShortLink(current, code) {
     }
 }
 
+// Offline copy: the last state each live timer was seen in (and where its short links lead), so
+// the clock keeps going when the server cannot be reached, on reload or a later visit too.
+// A timer's state fully describes its clock (start time, value, end), so it is computed on
+// this device from the server time offset measured last.
+const CACHE_KEY = 'liveCache';
+const SHARE_CACHE_KEY = 'shareCache';
+const CACHE_LIMIT = 40;
+
+function cacheEntries(key) {
+    const value = read(key);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function writeCache(key, id, entry) {
+    const entries = cacheEntries(key);
+    delete entries[id];
+    if (entry) entries[id] = { ...entry, savedAt: Date.now() };
+    // Keep the most recent ones only.
+    const kept = Object.entries(entries).sort(([, a], [, b]) => (b.savedAt ?? 0) - (a.savedAt ?? 0)).slice(0, CACHE_LIMIT);
+    write(key, Object.fromEntries(kept));
+}
+
+function cacheTimer(current) {
+    if (!current.isLive || !current.roomId || !current.timer || !current.clock) return;
+    writeCache(CACHE_KEY, current.roomId, { timer: current.timer, offset: Math.round(nowFor(current) - Date.now()) });
+}
+
+function forgetTimer(roomId) {
+    writeCache(CACHE_KEY, roomId, null);
+}
+
+// Show the last known state until the server answers.
+function useCachedTimer(current) {
+    const cached = cacheEntries(CACHE_KEY)[current.roomId];
+    if (current.timer || !cached?.timer || typeof cached.timer.revision !== 'number') return;
+    current.timer = cached.timer;
+    current.clock = { at: performance.now(), epoch: Date.now() + (Number(cached.offset) || 0) };
+    current.fromCache = true;
+}
+
 function acceptSnapshot(current, timer) {
     // The timer was deleted on the server: show that instead of the last known state.
     if (!timer && current.timer && current.connection !== 'missing') {
+        forgetTimer(current.roomId);
         current.timer = null;
         current.connection = 'missing';
         current.online = false;
@@ -417,7 +469,9 @@ function acceptSnapshot(current, timer) {
     }
     if (current.timer && timer && timer.revision < current.timer.revision) return;
     current.timer = timer;
+    if (timer) current.fromCache = false;
     syncSavedName(current);
+    cacheTimer(current);
     render();
 }
 
@@ -488,10 +542,11 @@ function formatDate(timestamp) {
 function changeStatus(current, reading) {
     const status = el('timer-status');
     const labels = {
-        connecting: '실시간 서버에 연결 중',
+        connecting: current.fromCache ? '서버에 연결 중 · 마지막 상태로 표시 중' : '실시간 서버에 연결 중',
         live: current.allowed ? '실시간 연결됨' : '실시간 연결됨 · 보기 전용',
         view: '실시간 연결됨 · 보기 전용',
-        offline: current.connectionMessage || '연결 끊김 · 재연결 중',
+        // The clock keeps running from the last state received; say so.
+        offline: current.timer ? '서버 연결 끊김 · 마지막 상태로 계속 표시 중' : current.connectionMessage || '연결 끊김 · 재연결 중',
         missing: '타이머를 찾을 수 없습니다.'
     };
     const state = current.connection || 'local';
@@ -832,6 +887,7 @@ async function removeSaved(timer, live, owned, remove, index) {
         try {
             const route = parseLiveHash(timer.hash);
             await removeLiveTimer(route.roomId, route.key);
+            forgetTimer(route.roomId);
         } catch (error) {
             remove.disabled = false;
             setRemovalConfirmation(remove, false);
@@ -1629,7 +1685,13 @@ for (const button of document.querySelectorAll('[data-tooltip]')) {
     });
 }
 window.addEventListener('resize', hideTooltip);
-document.addEventListener('scroll', hideTooltip, { capture: true, passive: true });
+// Scrolling moves the button away from its tooltip: a keyboard-focus tooltip follows it (focus
+// itself can scroll the page), a hover tooltip goes.
+document.addEventListener('scroll', () => {
+    const trigger = tooltipTrigger;
+    if (trigger && el('action-tooltip').dataset.visible === 'focus' && trigger.matches(':focus-visible')) showTooltip(trigger, 'focus');
+    else hideTooltip();
+}, { capture: true, passive: true });
 document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && tooltipTrigger) hideTooltip();
 });
