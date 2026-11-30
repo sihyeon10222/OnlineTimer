@@ -1,6 +1,7 @@
 import { ConvexClient, ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
 import { ACCESS_KEY, ROOM_ID, SHARE_CODE, randomHex } from './timer-model.js';
+import { askHuman } from './captcha.js';
 
 const api = {
     get: makeFunctionReference('timers:get'),
@@ -49,12 +50,13 @@ export function parseShareHash(hash) {
     return hash.startsWith('#s/') && SHARE_CODE.test(code) ? code : null;
 }
 
-// Calls that add rows go through the site's /api/gate function so the Vercel firewall can limit
-// them per IP. The Vite dev server has no /api functions, so development calls Convex directly
-// (the local backend does not ask for the gate secret).
+// Every write goes through the site's own functions: /api/gate for new rows (new timers and
+// snapshot links), /api/write for the rest. Convex refuses writes from anywhere else. Reading and
+// watching a timer stays a direct connection to Convex. The Vite dev server has no /api functions,
+// so development calls Convex directly (the local backend does not ask for the secret).
 //
-// At most 60 an hour per address. Once refused, this device stops asking until the server says it
-// may try again (at most an hour), so it does not keep calling in the meantime.
+// New rows: at most 60 an hour per address. Once refused, this device stops asking until the
+// server says it may try again (at most an hour), so it does not keep calling in the meantime.
 const BLOCK_KEY = 'createBlockedUntil';
 const BLOCK_MS = 60 * 60 * 1000;
 
@@ -74,29 +76,57 @@ function block(until) {
     return Object.assign(new Error('blocked'), { data: 'blocked', retryAt: at });
 }
 
+const failure = data => Object.assign(new Error(data), { data });
+
+async function post(path, payload) {
+    let response;
+    try {
+        response = await fetch(path, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(10000)
+        });
+    } catch {
+        throw failure('unavailable');
+    }
+    return { response, body: await response.json().catch(() => null) };
+}
+
 async function gated(fn, args, direct) {
     const until = blockedUntil();
     if (until) throw Object.assign(new Error('blocked'), { data: 'blocked', retryAt: until });
     if (import.meta.env.DEV) return direct();
-    let response;
-    try {
-        response = await fetch('/api/gate', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ fn, args }),
-            signal: AbortSignal.timeout(8000)
-        });
-    } catch {
-        throw new Error('unavailable');
+
+    let payload = { fn, args };
+    // At most a few rounds of the human check; each answer is checked once by the server.
+    for (let round = 0; round < 3; round += 1) {
+        const { response, body } = await post('/api/gate', payload);
+        // The firewall's own refusal is a 429 without JSON; it may say when to retry.
+        if (!body && response.status === 429) {
+            const seconds = Number(response.headers.get('retry-after'));
+            throw block(seconds > 0 ? Date.now() + seconds * 1000 : undefined);
+        }
+        if (body?.error === 'blocked') throw block(body.retryAt);
+        if (body?.error === 'challenge' && body.siteKey) {
+            try {
+                payload = { fn, args, captcha: await askHuman(body.siteKey, fn, Boolean(body.failed)) };
+            } catch (error) {
+                throw failure(error.message === 'cancelled' ? 'captchaCancelled' : 'captchaUnavailable');
+            }
+            continue;
+        }
+        if (!response.ok || !body) throw failure(body?.error ?? 'unavailable');
+        return body.value;
     }
-    const body = await response.json().catch(() => null);
-    // The firewall's own refusal is a 429 without JSON; it may say when to retry.
-    if (!body && response.status === 429) {
-        const seconds = Number(response.headers.get('retry-after'));
-        throw block(seconds > 0 ? Date.now() + seconds * 1000 : undefined);
-    }
-    if (body?.error === 'blocked') throw block(body.retryAt);
-    if (!response.ok || !body) throw Object.assign(new Error(body?.error ?? 'unavailable'), { data: body?.error ?? 'unavailable' });
+    throw failure('captchaUnavailable');
+}
+
+async function written(fn, args, direct) {
+    if (import.meta.env.DEV) return direct();
+    const { response, body } = await post('/api/write', { fn, args });
+    if (!body && response.status === 429) throw failure('rateLimited');
+    if (!response.ok || !body) throw failure(body?.error ?? 'unavailable');
     return body.value;
 }
 
@@ -104,7 +134,7 @@ export function createShareLink(destination) {
     if ('snapshot' in destination) {
         return gated('snapshot', { destination }, () => http().mutation(api.share, { destination }));
     }
-    return http().mutation(api.share, { destination });
+    return written('share', { destination }, () => http().mutation(api.share, { destination }));
 }
 
 export function resolveShareLink(code) {
@@ -116,19 +146,19 @@ export function createLiveTimer(args) {
 }
 
 export function changeLiveTimer(args) {
-    return http().mutation(api.apply, args);
+    return written('apply', args, () => http().mutation(api.apply, args));
 }
 
 export function setLivePin(roomId, key, pin) {
-    return http().mutation(api.setPin, { roomId, key, pin });
+    return written('setPin', { roomId, key, pin }, () => http().mutation(api.setPin, { roomId, key, pin }));
 }
 
 export function unlockLiveTimer(roomId, pin) {
-    return http().mutation(api.unlock, { roomId, pin });
+    return written('unlock', { roomId, pin }, () => http().mutation(api.unlock, { roomId, pin }));
 }
 
 export function removeLiveTimer(roomId, key) {
-    return http().mutation(api.remove, { roomId, key });
+    return written('remove', { roomId, key }, () => http().mutation(api.remove, { roomId, key }));
 }
 
 export function getLiveTimer(roomId) {

@@ -31,7 +31,9 @@ const errors = {
     missingBackend: '실시간 서버가 설정되지 않았습니다.',
     invalidPin: '조작 암호는 숫자 4~12자리로 입력하세요.',
     rateLimited: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.',
-    blocked: '한 시간에 만들 수 있는 개수(60개)를 넘었습니다. 잠시 후 다시 시도하세요.'
+    blocked: '한 시간에 만들 수 있는 개수(60개)를 넘었습니다. 잠시 후 다시 시도하세요.',
+    captchaCancelled: '사람인지 확인해야 만들 수 있습니다.',
+    captchaUnavailable: '사람인지 확인하지 못했습니다. 연결을 확인하고 다시 시도하세요.'
 };
 
 let session;

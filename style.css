@@ -798,6 +798,15 @@ body:has(.dialog[open]) {
     padding: clamp(1.125rem, 4vw, 1.75rem);
 }
 
+/* Cloudflare's widget is 300x65 at most; keep its space so the dialog does not jump. */
+.captcha-widget {
+    display: flex;
+    justify-content: center;
+    min-height: 65px;
+    max-width: 100%;
+    overflow: hidden;
+}
+
 .dialog-heading h2 {
     font-size: 1.125rem;
     font-weight: 600;

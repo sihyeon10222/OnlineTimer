@@ -3,7 +3,7 @@ import { ConvexError, v } from 'convex/values';
 import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, ROOM_ID, SHARE_CODE, createTimerState, isDateTime, transitionTimer } from '../timer-model.js';
 import { mode, phase } from './schema.js';
 import { decodeSnapshot } from '../legacy.js';
-import { ROOM_LIMITS, admitCaller, checkGate, consume } from './rateLimit.js';
+import { LIMITS, ROOM_LIMITS, admitCaller, checkGate, consume, needsHumanCheck, tokensLeft } from './rateLimit.js';
 
 const access = { roomId: v.string(), key: v.string() };
 const PIN_ATTEMPTS = 5;
@@ -96,8 +96,8 @@ export const share = mutation({
         gate: v.optional(v.string())
     },
     handler: async (ctx, { destination, gate }) => {
+        checkGate(gate);
         if ('snapshot' in destination) {
-            checkGate(gate);
             const { snapshot, nonce } = destination;
             capped(nonce);
             if (snapshot.length > MAX_SNAPSHOT || !ROOM_ID.test(nonce) || !decodeSnapshot(snapshot, Date.now())) {
@@ -146,21 +146,44 @@ export const authorize = query({
     }
 });
 
-// Called by /api/gate before each new row, with a hash of the caller's IP: at most 60 an hour.
+// Called by /api/gate before each new row, with a hash of the caller's address. Decides whether
+// the caller is over its hourly allowance, or must first prove it is a person (see
+// needsHumanCheck). A request that still has to pass the check is not counted.
 export const admit = mutation({
-    args: { caller: v.string(), gate: v.optional(v.string()) },
-    handler: async (ctx, { caller, gate }) => {
+    args: {
+        caller: v.string(),
+        kind: v.union(v.literal('create'), v.literal('snapshot')),
+        human: v.boolean(),
+        oddClient: v.boolean(),
+        gate: v.optional(v.string())
+    },
+    handler: async (ctx, { caller, kind, human, oddClient, gate }) => {
         checkGate(gate);
         if (!/^[0-9a-f]{64}$/.test(caller)) throw new ConvexError('invalid');
         const key = `caller:${caller}`;
         const now = Date.now();
         const row = await ctx.db.query('rateLimits').withIndex('by_key', index => index.eq('key', key)).unique();
         const result = admitCaller(row, now);
-        if (result.bucket) {
-            if (row) await ctx.db.patch(row._id, result.bucket);
-            else await ctx.db.insert('rateLimits', { key, ...result.bucket });
+        if (!result.ok) return { ok: false, reason: 'limit', retryAt: result.retryAt };
+
+        if (!human) {
+            const bucket = name => ctx.db.query('rateLimits').withIndex('by_key', index => index.eq('key', name)).unique();
+            const daily = `${kind}Daily`;
+            const [minute, day] = await Promise.all([bucket(kind), bucket(daily)]);
+            const check = needsHumanCheck({
+                callerCount: result.bucket.tokens - 1,
+                minuteLeft: tokensLeft(minute, LIMITS[kind], now),
+                dayLeft: tokensLeft(day, LIMITS[daily], now),
+                minuteLimit: LIMITS[kind],
+                dayLimit: LIMITS[daily],
+                oddClient
+            });
+            if (check) return { ok: false, reason: 'challenge' };
         }
-        return result.ok ? { ok: true } : { ok: false, retryAt: result.retryAt };
+
+        if (row) await ctx.db.patch(row._id, result.bucket);
+        else await ctx.db.insert('rateLimits', { key, ...result.bucket });
+        return { ok: true };
     }
 });
 
@@ -239,8 +262,9 @@ const command = v.union(
 );
 
 export const apply = mutation({
-    args: { ...access, expectedRevision: v.number(), command },
-    handler: async (ctx, args) => {
+    args: { ...access, expectedRevision: v.number(), command, gate: v.optional(v.string()) },
+    handler: async (ctx, { gate, ...args }) => {
+        checkGate(gate);
         capped(args.roomId, args.key);
         const timer = await matchingTimer(ctx, args);
         if (!timer) throw new ConvexError('forbidden');
@@ -264,8 +288,9 @@ export const apply = mutation({
 
 // Owner only (the creator's private key): set, change or remove the control passcode.
 export const setPin = mutation({
-    args: { ...access, pin: v.union(v.string(), v.null()) },
-    handler: async (ctx, { roomId, key, pin }) => {
+    args: { ...access, pin: v.union(v.string(), v.null()), gate: v.optional(v.string()) },
+    handler: async (ctx, { roomId, key, pin, gate }) => {
+        checkGate(gate);
         capped(roomId, key, pin);
         if (!ACCESS_KEY.test(key)) throw new ConvexError('forbidden');
         const timer = await matchingTimer(ctx, { roomId, key });
@@ -287,8 +312,9 @@ export const setPin = mutation({
 // returned (not thrown) so the count is saved; five misses lock the room, for ten minutes the
 // first time and twice as long each time after, until the right passcode is entered.
 export const unlock = mutation({
-    args: { roomId: v.string(), pin: v.string() },
-    handler: async (ctx, { roomId, pin }) => {
+    args: { roomId: v.string(), pin: v.string(), gate: v.optional(v.string()) },
+    handler: async (ctx, { roomId, pin, gate }) => {
+        checkGate(gate);
         capped(roomId, pin);
         const timer = ROOM_ID.test(roomId) ? await findTimer(ctx, roomId) : null;
         if (!timer) return { ok: false, reason: 'missing' };
@@ -321,8 +347,9 @@ export const unlock = mutation({
 
 // Owner only: delete the timer and every link that points at it. Viewers then see "missing".
 export const remove = mutation({
-    args: access,
-    handler: async (ctx, { roomId, key }) => {
+    args: { ...access, gate: v.optional(v.string()) },
+    handler: async (ctx, { roomId, key, gate }) => {
+        checkGate(gate);
         capped(roomId, key);
         if (!ACCESS_KEY.test(key)) throw new ConvexError('forbidden');
         const timer = await matchingTimer(ctx, { roomId, key });

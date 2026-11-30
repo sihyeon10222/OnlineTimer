@@ -382,6 +382,21 @@
                 </div>
             </form>
         </dialog>
+        <dialog id="captcha-dialog" class="dialog card" aria-labelledby="captcha-title" aria-describedby="captcha-description">
+            <div class="dialog-content">
+                <div class="dialog-heading">
+                    <div>
+                        <h2 id="captcha-title">사람인지 확인</h2>
+                        <p id="captcha-description">지금은 자동 생성이 의심되는 요청이 많아 확인이 필요합니다. 확인하면 바로 이어서 만듭니다.</p>
+                    </div>
+                </div>
+                <div id="captcha-widget" class="captcha-widget"></div>
+                <p id="captcha-feedback" class="feedback" role="status"></p>
+                <div class="dialog-actions">
+                    <button id="cancel-captcha-btn" type="button" class="secondary-btn">취소</button>
+                </div>
+            </div>
+        </dialog>
         <dialog id="unlock-dialog" class="dialog card" aria-labelledby="unlock-title" aria-describedby="unlock-description">
             <form id="unlock-form" class="dialog-content" novalidate>
                 <div class="dialog-heading">

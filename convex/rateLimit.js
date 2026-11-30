@@ -36,6 +36,26 @@ export function admitCaller(bucket, now) {
     return { ok: false, retryAt: bucket.updatedAt + CALLER_WINDOW_MS, bucket: null };
 }
 
+// Tokens left in a global bucket right now, without spending one.
+export function tokensLeft(bucket, { rate, periodMs, burst }, now) {
+    if (!bucket) return burst;
+    return Math.min(burst, bucket.tokens + Math.max(0, now - bucket.updatedAt) * rate / periodMs);
+}
+
+// When a request for a new row must first pass a human check (captcha). Any one sign is enough:
+// - this address has already made 10 this hour (people rarely do);
+// - the whole site is creating fast: half the minute's or the day's allowance is gone, which is
+//   what an attack spread over many addresses or VPNs looks like, so everyone is checked;
+// - the request does not look like it came from a browser on this site.
+export const SUSPECT_CALLER_COUNT = 10;
+
+export function needsHumanCheck({ callerCount, minuteLeft, dayLeft, minuteLimit, dayLimit, oddClient }) {
+    return oddClient
+        || callerCount >= SUSPECT_CALLER_COUNT
+        || minuteLeft < minuteLimit.burst / 2
+        || dayLeft < dayLimit.burst / 2;
+}
+
 // Per-room buckets, removed along with their timer.
 export const ROOM_LIMITS = ['share', 'apply', 'owner', 'unlock'];
 
@@ -47,9 +67,10 @@ export function takeToken(bucket, { rate, periodMs, burst }, now) {
     return { ok: true, tokens: tokens - 1 };
 }
 
-// Writes that add rows must come through the site's own /api/gate function, which the Vercel
-// firewall rate-limits per IP. It proves itself with a secret shared through the WRITE_GATE_SECRET
-// environment variable. Without the variable (local development) the check is off.
+// Every write must come through the site's own functions (/api/gate for new rows, /api/write for
+// the rest), which sit behind the Vercel firewall and the human check. They prove themselves with
+// a secret shared through the WRITE_GATE_SECRET environment variable, checked before anything is
+// read. Without the variable (local development, previews) the check is off.
 export function checkGate(gate) {
     const secret = process.env.WRITE_GATE_SECRET;
     if (!secret) return;

@@ -1,70 +1,49 @@
-// POST /api/gate: the only way to add rows (a new live timer, or a snapshot share link). The
-// Vercel firewall limits each IP here, which Convex cannot do because it never sees the caller's
-// address. This function passes the call on with the secret that Convex requires for these writes.
-import { createHash } from 'node:crypto';
-import { ConvexHttpClient } from 'convex/browser';
+// POST /api/gate: the only way to add rows (a new timer or stopwatch, or a snapshot share link).
+//
+// In order, for every request:
+// 1. The Vercel firewall: at most 60 an hour per IP, before this function runs.
+// 2. Here: same-site JSON only. If the caller sent a captcha answer, Cloudflare checks it.
+// 3. Convex (timers:admit): at most 60 an hour per caller (an IPv4 address or an IPv6 /64), and a
+//    human check first when an attack is suspected (see needsHumanCheck).
+// 4. Convex create/share: the site-wide limits (30 a minute, 500 a day), then the write.
+// Convex refuses all of this unless it comes from here with WRITE_GATE_SECRET.
 import { makeFunctionReference } from 'convex/server';
-import { convexUrl, requestOrigin } from './_lib/timer-card.js';
+import { callerId, captchaKeys, convex, convexFailure, gateSecret, oddClient, readCall, reply, verifyCaptcha } from './_lib/backend.js';
 
-const MAX_BODY = 4096;
 const admit = makeFunctionReference('timers:admit');
 const calls = {
     create: makeFunctionReference('timers:create'),
     snapshot: makeFunctionReference('timers:share')
 };
 
-// The caller's address as Vercel's edge saw it (Vercel sets these headers itself and drops any
-// the client sent). Only a keyed hash is stored, never the address.
-function callerId(request, secret) {
-    const ip = request.headers.get('x-real-ip')
-        || request.headers.get('x-forwarded-for')?.split(',')[0].trim()
-        || 'unknown';
-    return createHash('sha256').update(`caller:${secret ?? ''}:${ip}`).digest('hex');
-}
-
-const reply = (status, body) => new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
-});
-
 export async function POST(request) {
-    const origin = requestOrigin(request);
-    // Only the site's own pages call this. Browsers always send Origin on a cross-site POST.
-    const from = request.headers.get('origin');
-    if (from && from !== origin) return reply(403, { error: 'forbidden' });
-    if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return reply(415, { error: 'invalid' });
-
-    const text = await request.text();
-    if (text.length > MAX_BODY) return reply(413, { error: 'invalid' });
-    let call;
-    try {
-        call = JSON.parse(text);
-    } catch {
-        return reply(400, { error: 'invalid' });
-    }
-    const fn = calls[call?.fn];
-    if (!fn || typeof call.args !== 'object' || call.args === null || Array.isArray(call.args)) {
-        return reply(400, { error: 'invalid' });
-    }
-    // Snapshot links only: sharing a live timer never adds a row and goes straight to Convex.
+    const call = await readCall(request, Object.keys(calls));
+    if (call instanceof Response) return call;
+    // Snapshot links only: sharing a live timer never adds a row and goes through /api/write.
     if (call.fn === 'snapshot' && !('snapshot' in (call.args.destination ?? {}))) return reply(400, { error: 'invalid' });
 
-    const gate = process.env.WRITE_GATE_SECRET;
-    const args = gate ? { ...call.args, gate } : call.args;
+    const keys = captchaKeys();
+    const answered = call.captcha !== undefined;
+    const human = keys ? answered && await verifyCaptcha(call.captcha, call.fn, request) : true;
+    // A wrong or reused answer: ask again rather than counting the request.
+    if (keys && answered && !human) return reply(401, { error: 'challenge', siteKey: keys.siteKey, failed: true });
+
+    const gate = gateSecret();
+    const { captcha: _ignored, ...rest } = call;
+    const args = gate ? { ...rest.args, gate } : rest.args;
     try {
-        const client = new ConvexHttpClient(await convexUrl(origin), {
-            logger: false,
-            fetch: (input, options) => fetch(input, { ...options, signal: AbortSignal.timeout(5000) })
+        const client = await convex(request);
+        const admitted = await client.mutation(admit, {
+            caller: callerId(request),
+            kind: call.fn,
+            human,
+            oddClient: oddClient(request),
+            ...(gate ? { gate } : {})
         });
-        // One IP: at most 60 new rows an hour (also enforced by the Vercel firewall, which stops
-        // the request before this function runs).
-        const admitted = await client.mutation(admit, { caller: callerId(request, gate), ...(gate ? { gate } : {}) });
+        if (!admitted.ok && admitted.reason === 'challenge') return reply(401, { error: 'challenge', siteKey: keys.siteKey });
         if (!admitted.ok) return reply(429, { error: 'blocked', retryAt: admitted.retryAt });
-        return reply(200, { value: await client.mutation(fn, args) });
+        return reply(200, { value: await client.mutation(calls[call.fn], args) });
     } catch (error) {
-        // Convex's own refusals (rateLimited, invalid, collision, …) pass through for the app's
-        // messages; anything else is reported as unavailable without details.
-        const data = typeof error?.data === 'string' ? error.data : null;
-        return reply(data ? 400 : 502, { error: data ?? 'unavailable' });
+        return convexFailure(error);
     }
 }

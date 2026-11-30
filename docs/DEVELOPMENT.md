@@ -88,15 +88,39 @@ tests/              단위·브라우저 테스트
 
 로그인이 없으므로 누구나 함수를 호출할 수 있습니다. 가장 큰 위험은 타이머를 무작위로 계속 만들어 Convex 무료 한도(저장 용량, 쓰기)를 채우는 것입니다.
 
-**행을 만드는 호출은 `/api/gate`를 거칩니다.** 새 타이머(`create`)와 스냅숏 공유 링크(`share`의 `snapshot`)가 해당합니다.
-- Convex는 호출한 IP를 모르므로, IP별 제한은 Vercel 방화벽이 `/api/gate`에 겁니다.
-- `api/gate.js`는 `WRITE_GATE_SECRET`을 붙여 Convex를 호출하고, Convex는 이 비밀값이 없는 두 호출을 데이터를 읽기도 전에 거절합니다(`checkGate`). Convex 주소로 직접 호출해서는 행을 만들 수 없습니다.
+**모든 쓰기는 Vercel 함수를 거칩니다.** 보기(실시간 구독, 공유 코드 해석, 권한 확인, 시각 맞추기)만 화면이 Convex에 직접 연결합니다.
+- `/api/gate`: 행을 새로 만드는 호출(새 타이머·스톱워치, 스냅숏 공유 링크).
+- `/api/write`: 나머지 쓰기(시작·정지 등 조작, 암호 설정·해제, 삭제, 실시간 타이머 공유 링크). 새 타이머 시간당 한도에 들어가지 않고, Convex의 타이머별 한도만 받습니다.
+- 두 함수는 `WRITE_GATE_SECRET`을 붙여 Convex를 호출합니다. Convex의 모든 mutation은 이 비밀값이 없으면 데이터를 읽기도 전에 `forbidden`으로 거절합니다(`checkGate`). Convex 주소로 직접 호출해서는 아무것도 바꿀 수 없습니다.
 - 비밀값은 Vercel 환경 변수(Production)에 한 번만 넣습니다. 빌드 명령이 `convex deploy` 뒤에 같은 값을 Convex 환경 변수로 넣습니다. 값이 없으면(로컬 개발, Preview) 검사는 꺼집니다.
 - `npm run dev`에는 `/api` 함수가 없으므로 개발 모드 화면은 Convex를 직접 호출합니다.
-- **IP당 시간당 60개**: 같은 IP는 한 시간에 새 타이머·스톱워치·스냅숏 링크를 합쳐 60개까지 만들 수 있습니다. 세 곳에서 같은 규칙을 지킵니다.
-  - Vercel 방화벽: 넘으면 그 시간 창이 끝날 때까지 함수가 실행되기 전에 429로 끊습니다. Convex 호출도 생기지 않습니다.
-  - Convex `admit`: `/api/gate`가 매번 먼저 부릅니다. 첫 요청부터 한 시간을 셉니다. IP는 비밀값을 섞은 해시로만 `rateLimits`(`caller:…`)에 저장합니다. 방화벽 설정이나 요금제가 바뀌어도 유지되는 안전장치입니다.
-  - 기기: 거절되면 앱이 다시 시도할 수 있는 시각을 `localStorage`의 `createBlockedUntil`에 기억하고, 그때까지(최대 1시간) 요청을 보내지 않습니다.
+- Convex 함수를 `internal`로 만들지 않은 이유: 그러려면 Vercel 함수가 Convex 관리자 키로 호출해야 하는데, Preview와 로컬 개발에는 쓸 수 있는 관리자 키가 없습니다. 대신 비밀값 검사를 첫 줄에 둡니다. 차이는 거절된 호출이 Convex 호출 수에 들어가느냐 정도입니다.
+
+**새 행 요청은 이 순서로 검사합니다.**
+1. Vercel 방화벽: IP당 시간당 60회. 넘으면 그 시간 창이 끝날 때까지 함수 실행 전에 429.
+2. `/api/gate`: 같은 사이트의 JSON 요청만. 캡차 답이 있으면 Cloudflare에 확인합니다(한 번만 쓸 수 있고 5분이 지나면 무효, 실제 키에서는 용도(`action`)와 호스트도 확인).
+3. Convex `admit`: 호출자(IPv4 주소 하나, 또는 IPv6 /64 네트워크 하나)당 시간당 60개. 공격이 의심되면 사람 확인(캡차)을 먼저 요구하고, 확인 전 요청은 세지 않습니다. 호출자는 비밀값을 섞은 해시로만 `rateLimits`(`caller:…`)에 저장합니다.
+4. Convex `create`·`share`: 사이트 전체 한도(분당 30, 하루 500) 뒤에 저장.
+
+**사람 확인(Cloudflare Turnstile)을 요구하는 경우** (`needsHumanCheck`, 하나만 해당해도):
+- 이 호출자가 이번 시간에 이미 10개를 만들었을 때
+- 사이트 전체에서 이번 분 또는 오늘 한도의 절반 이상이 쓰였을 때: 여러 IP·VPN·프록시로 나눠 오는 공격의 모습이라 모두에게 확인을 받습니다
+- 요청이 이 사이트의 브라우저에서 온 것 같지 않을 때(`Origin`, `Sec-Fetch-Site`, `Accept-Language`, 브라우저 `User-Agent`가 없음)
+
+확인 창은 `captcha.js`가 그때만 Cloudflare 스크립트를 불러와 띄웁니다. CSP는 `challenges.cloudflare.com`의 스크립트와 iframe만 추가로 허용합니다. `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` 중 하나라도 없으면 사람 확인은 꺼지고 한도만 적용됩니다.
+
+**우회 시도별 대응**
+
+| 시도 | 막는 것 |
+| --- | --- |
+| Convex 주소로 직접 쓰기 | 비밀값 검사로 거절 |
+| `X-Forwarded-For` 등 IP 헤더 위조 | Vercel이 덮어쓰는 `x-real-ip`만 사용 |
+| IPv6 주소 바꾸기 | /64 단위로 묶어 셈 |
+| VPN·프록시·여러 IP로 분산 | 사이트 전체 사용량이 늘면 모두에게 캡차, 그래도 분당 30·하루 500 상한 |
+| 스크립트·헤드리스 브라우저 | 브라우저 헤더 검사로 캡차, Cloudflare가 자동화·데이터센터 IP를 더 엄격히 검사 |
+| 캡차 답 재사용 | Cloudflare가 한 번 쓴 답을 거절 |
+| 사람이 캡차를 대신 풀어 주는 서비스 | 막을 수 없음. 비용이 들게 만들 뿐이며 하루 500 상한이 최종 한계 |
+| 읽기(구독·조회) 대량 호출 | 막을 수 없음. 데이터는 바뀌지 않지만 Convex 호출 수에 들어감 |
 
 Convex 쪽 한도(`convex/rateLimit.js`의 `LIMITS`)는 전역 또는 타이머 단위입니다.
 
@@ -223,7 +247,8 @@ npm run build
 코드 밖에서 대시보드로 거는 설정입니다.
 
 - **Vercel Firewall**: `/api/gate`에 IP당 시간당 60회를 넘으면 그 시간 창이 끝날 때까지 429를 돌려주는 rate limit 규칙이 하나 있습니다. 현재 요금제는 rate limit 규칙을 하나만 허용해서(추가 규칙은 402로 거절됨) 링크 미리보기 경로(`/api/og`, `/api/share`, `/s/*`)에는 IP 제한이 없고, 코드의 캐시 방어만 있습니다. 여러 사람이 함께 쓰는 메신저 미리보기 서버 IP가 막히는 일을 피하려고 이렇게 골랐습니다.
-- **`WRITE_GATE_SECRET`**: Vercel 프로젝트의 Production 환경 변수에 무작위 값(예: `openssl rand -hex 32`)이 있어야 합니다. 바꾸면 다음 배포에서 Convex에도 반영됩니다. 공격이 의심되면 Firewall에서 **Attack Challenge Mode**를 켭니다(사람은 브라우저 확인 후 통과, 봇은 차단).
+- **`WRITE_GATE_SECRET`**: Vercel 프로젝트의 Production 환경 변수에 무작위 값(예: `openssl rand -hex 32`)이 있어야 합니다. 바꾸면 다음 배포에서 Convex에도 반영됩니다.
+- **Cloudflare Turnstile**: Cloudflare 대시보드 → Turnstile에서 위젯을 만들고(모드: Managed, 호스트 이름: 운영 도메인), 사이트 키를 `TURNSTILE_SITE_KEY`, 비밀 키를 `TURNSTILE_SECRET_KEY`로 Vercel Production 환경 변수에 넣습니다. 넣은 뒤 다시 배포해야 적용됩니다. 공격이 의심되면 Firewall에서 **Attack Challenge Mode**를 켭니다(사람은 브라우저 확인 후 통과, 봇은 차단).
 - **Vercel Spend Management**: 팀 설정 → Billing에서 지출 상한과 알림을 켭니다. 상한에 닿으면 프로젝트를 일시 중지하도록 할 수 있습니다.
 - **Convex 사용량**: 대시보드의 Usage에서 함수 호출·DB 대역폭·저장 용량을 확인하고, 플랜 한도 알림을 켭니다. 갑자기 `rateLimited` 오류가 늘면 공격 신호입니다.
 - Convex 주소(`*.convex.cloud`)는 공개되어 있고 Vercel 방화벽을 거치지 않으므로, Convex 쪽 방어는 위 함수 단위 한도가 전부입니다.

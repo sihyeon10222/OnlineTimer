@@ -111,3 +111,26 @@ test('a caller may add 60 new rows an hour, counted from its first request', asy
     const after = admitCaller(bucket, now + CALLER_WINDOW_MS);
     assert.deepEqual(after, { ok: true, bucket: { tokens: 1, updatedAt: now + CALLER_WINDOW_MS } });
 });
+
+test('a human check is asked for when a caller or the whole site creates unusually fast', async () => {
+    const { LIMITS, needsHumanCheck, tokensLeft } = await import('../convex/rateLimit.js');
+    const base = { callerCount: 0, minuteLeft: 30, dayLeft: 500, minuteLimit: LIMITS.create, dayLimit: LIMITS.createDaily, oddClient: false };
+    assert.equal(needsHumanCheck(base), false);
+    assert.equal(needsHumanCheck({ ...base, callerCount: 9 }), false);
+    assert.equal(needsHumanCheck({ ...base, callerCount: 10 }), true);
+    // Many addresses (VPNs, proxies) together: half the minute or the day used, so everyone is checked.
+    assert.equal(needsHumanCheck({ ...base, minuteLeft: 14.9 }), true);
+    assert.equal(needsHumanCheck({ ...base, dayLeft: 249 }), true);
+    assert.equal(needsHumanCheck({ ...base, oddClient: true }), true);
+    assert.equal(tokensLeft(null, LIMITS.create, now), 30);
+    assert.equal(tokensLeft({ tokens: 0, updatedAt: now }, LIMITS.create, now + 30_000), 15);
+});
+
+test('callers are one IPv4 address or one IPv6 /64 network', async () => {
+    const { callerNetwork } = await import('../api/_lib/backend.js');
+    assert.equal(callerNetwork('203.0.113.7'), '203.0.113.7');
+    assert.equal(callerNetwork('::ffff:203.0.113.7'), '203.0.113.7');
+    assert.equal(callerNetwork('2001:db8:abcd:12:1::5'), callerNetwork('2001:db8:abcd:12:ffff:1:2:3'));
+    assert.notEqual(callerNetwork('2001:db8:abcd:12::1'), callerNetwork('2001:db8:abcd:13::1'));
+    assert.equal(callerNetwork('2001:db8::1'), callerNetwork('2001:0db8:0000:0000:9::1'));
+});
