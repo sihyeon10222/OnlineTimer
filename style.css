@@ -21,6 +21,32 @@
     --focus: #000000;
     --backdrop: rgb(0 0 0 / .4);
     --shadow-menu: 0 12px 36px rgb(0 0 0 / .12), 0 2px 6px rgb(0 0 0 / .06);
+    /* Depth: light falls from above, so raised things are a little lighter on top and cast a
+       soft shadow below; glass panels let what is behind them show through, blurred. */
+    --bg-glow: radial-gradient(ellipse 120% 90% at 50% 30%, transparent 55%, rgb(0 0 0 / .045));
+    /* Where the page is looked at from (−1…1, right and down positive); written by tilt.js. */
+    --tilt-x: 0;
+    --tilt-y: 0;
+    --primary-face: linear-gradient(#2e2e2e, #000000);
+    --shadow-raised: 0 1px 1px rgb(0 0 0 / .14), 0 6px 14px -4px rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .16);
+    --shadow-soft: 0 1px 2px rgb(0 0 0 / .1), 0 4px 10px -2px rgb(0 0 0 / .1);
+    --shadow-well: inset 0 1px 2px rgb(0 0 0 / .07);
+    --glass: color-mix(in srgb, var(--bg) 76%, transparent);
+    --glass-blur: blur(22px) saturate(1.5);
+    /*
+     * Liquid glass, for buttons and switches: a clear tinted pane (what passes behind shows
+     * through, softened), a bright rim where light catches its top edge and a dim one below.
+     * The rim follows the tilt, so the light slides around the edge as the page turns. --glow
+     * is the light that gathers under the pointer or a finger (see glass.js).
+     */
+    --pane: rgb(0 0 0 / .055);
+    --pane-lit: rgb(0 0 0 / .085);
+    --pane-blur: blur(12px) saturate(1.7);
+    --rim:
+        inset calc(var(--tilt-x) * -1px) calc(1px - var(--tilt-y) * .6px) 0 rgb(255 255 255 / .85),
+        inset calc(var(--tilt-x) * 1px) calc(-1px - var(--tilt-y) * .6px) 0 rgb(0 0 0 / .07);
+    --glow: rgb(255 255 255 / .95);
+    --glow-on-primary: rgb(255 255 255 / .3);
 
     --radius-control: .75rem;
     --icon-size: 1.25rem;
@@ -78,6 +104,19 @@ body.dark-mode {
     --focus: #ffffff;
     --backdrop: rgb(0 0 0 / .7);
     --shadow-menu: 0 12px 36px rgb(0 0 0 / .6);
+    --bg-glow: radial-gradient(ellipse 110% 85% at 50% 30%, rgb(255 255 255 / .075), transparent 62%);
+    --primary-face: linear-gradient(#ffffff, #d9d9d9);
+    --shadow-raised: 0 1px 1px rgb(0 0 0 / .5), 0 8px 20px -6px rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .12);
+    --shadow-soft: 0 1px 2px rgb(0 0 0 / .5), inset 0 1px 0 rgb(255 255 255 / .07);
+    --shadow-well: inset 0 1px 2px rgb(0 0 0 / .6);
+    --glass: color-mix(in srgb, #161616 72%, transparent);
+    --pane: rgb(255 255 255 / .08);
+    --pane-lit: rgb(255 255 255 / .13);
+    --rim:
+        inset calc(var(--tilt-x) * -1px) calc(1px - var(--tilt-y) * .6px) 0 rgb(255 255 255 / .16),
+        inset calc(var(--tilt-x) * 1px) calc(-1px - var(--tilt-y) * .6px) 0 rgb(0 0 0 / .5);
+    --glow: rgb(255 255 255 / .2);
+    --glow-on-primary: rgb(0 0 0 / .16);
 }
 
 *, *::before, *::after {
@@ -94,6 +133,42 @@ body {
     overflow-wrap: anywhere;
     -webkit-font-smoothing: antialiased;
 }
+
+/*
+ * 3D. tilt.js writes --tilt-x / --tilt-y from the mouse or the gyroscope. The digits turn to
+ * face that way (--turn-*), in perspective; everything else shifts a few pixels by its depth
+ * (--float, below). The digits themselves stay plain: no sides, no shadows.
+ */
+body {
+    --turn-y: calc(var(--tilt-x) * 7deg);
+    --turn-x: calc(var(--tilt-y) * -6deg);
+}
+
+/* The soft light behind the page: the furthest layer, so it drifts against the tilt. */
+body::before {
+    position: fixed;
+    z-index: -1;
+    inset: -2rem;
+    background: var(--bg-glow);
+    translate: calc(var(--tilt-x) * -1rem) calc(var(--tilt-y) * -1rem);
+    pointer-events: none;
+    content: "";
+}
+
+/* Parallax: nearer things (positive --float) follow the tilt, further ones go against it.
+   Small text is only ever shifted, never turned, so it stays sharp. */
+.timer-type-selector, .create-mode-selector, .presets, .name-field, .create-action,
+.timer-heading, .timer-face .display-mode-container, .timer-controls, .timer-info {
+    translate: calc(var(--tilt-x) * var(--float, 0px)) calc(var(--tilt-y) * var(--float, 0px) * .7);
+}
+
+.timer-type-selector, .timer-heading { --float: -5px; }
+.create-mode-selector, .name-field, .timer-info { --float: 3px; }
+.presets, .timer-face .display-mode-container { --float: 6px; }
+.create-action, .timer-controls { --float: 9px; }
+
+/* Fullscreen has no margin to move into. */
+#app:fullscreen .timer-controls { --float: 4px; }
 
 h1, h2, h3, p, fieldset {
     margin: 0;
@@ -242,14 +317,18 @@ a {
 .primary-btn {
     min-block-size: 3.25rem;
     padding-inline: 1.75rem;
-    background: var(--primary);
+    background: var(--primary-face), var(--primary);
+    box-shadow: var(--shadow-raised);
     color: var(--on-primary);
     font-size: 1rem;
     font-weight: 600;
 }
 
 .secondary-btn {
-    background: var(--fill);
+    background: var(--pane);
+    -webkit-backdrop-filter: var(--pane-blur);
+    backdrop-filter: var(--pane-blur);
+    box-shadow: var(--rim), var(--shadow-soft);
     color: var(--text);
 }
 
@@ -277,15 +356,21 @@ a {
     transform: none;
 }
 
-@media (hover: hover) {
-    .primary-btn:hover:not(:disabled) {
-        opacity: .82;
-    }
+/* A finger gets what the mouse gets: glass.js marks the button being touched. */
+.secondary-btn[data-touch]:not(:disabled),
+.icon-btn[data-touch]:not(:disabled),
+.menu-item[data-touch]:not(:disabled),
+.preset-btn[data-touch]:not(:disabled) {
+    background-color: var(--pane-lit);
+    color: var(--text);
+}
 
+@media (hover: hover) {
     .secondary-btn:hover:not(:disabled),
     .icon-btn:hover:not(:disabled),
-    .menu-item:hover:not(:disabled) {
-        background: var(--fill);
+    .menu-item:hover:not(:disabled),
+    .preset-btn:hover:not(:disabled) {
+        background-color: var(--pane-lit);
         color: var(--text);
     }
 
@@ -302,8 +387,86 @@ button:active:not(:disabled) {
     transition-timing-function: var(--ease-out);
 }
 
+/*
+ * Liquid glass, in motion. Light gathers under the pointer or the finger and follows it
+ * (--gx / --gy, written by glass.js), and the glass swells toward it: a little on hover, more
+ * when pressed, then springs back with the usual bounce. This replaces the press-in above for
+ * these controls.
+ */
+.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button {
+    position: relative;
+    isolation: isolate;
+    --swell-near: 1.04;
+    --swell: 1.09;
+}
+
+/* Wide buttons move less: the same few pixels at their edges. */
+.primary-btn, .secondary-btn, .menu-item {
+    --swell-near: 1.015;
+    --swell: 1.035;
+}
+
+:is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button)::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(circle var(--glow-size, 4.5rem) at var(--gx, 50%) var(--gy, 50%), var(--glow), transparent);
+    opacity: 0;
+    transition: opacity 520ms var(--ease-out);
+    pointer-events: none;
+    content: "";
+}
+
+/* The main button is the opposite colour of the page, so its light is a sheen, not a glare. */
+.primary-btn {
+    --glow: var(--glow-on-primary);
+    --glow-size: 6rem;
+}
+
+:is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button)[data-touch]:not(:disabled)::before {
+    opacity: 1;
+    transition-duration: 120ms;
+}
+
+:is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button):is(:active, [data-touch]):not(:disabled) {
+    transform: scale(var(--swell));
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-out);
+}
+
+@media (hover: hover) {
+    :is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button):hover:not(:disabled)::before {
+        opacity: 1;
+        transition-duration: 160ms;
+    }
+
+    :is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button):hover:not(:disabled, :active, [data-touch]) {
+        transform: scale(var(--swell-near));
+    }
+}
+
+/* The chosen segment already carries the marker, and pressing it changes nothing: no light on
+   it and no swelling. */
+.segmented button[aria-pressed="true"] {
+    --swell-near: 1;
+    --swell: 1;
+}
+
+.segmented button[aria-pressed="true"]::before {
+    display: none;
+}
+
+/* High contrast: the system's own colours, without a light painted over them. */
+@media (forced-colors: active) {
+    :is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button)::before {
+        display: none;
+    }
+}
+
 button:disabled {
     background: var(--fill);
+    box-shadow: none;
     color: var(--faint);
 }
 
@@ -337,6 +500,13 @@ button:disabled {
 
 .action-tooltip[data-visible="hover"] {
     transition-delay: 300ms;
+}
+
+/* The menu is glass: a tooltip left under it would show through, so it goes when the menu opens. */
+#app:has(.menu:popover-open) .action-tooltip {
+    opacity: 0;
+    visibility: hidden;
+    transition: none;
 }
 
 /* Segmented switches: a sliding marker under the chosen option. */
@@ -382,18 +552,20 @@ button:disabled {
 /* Pills: a soft track with the choice lifted out of it. */
 .segmented.pills {
     border-radius: 999px;
-    background: var(--fill);
+    background: var(--pane);
+    -webkit-backdrop-filter: var(--pane-blur);
+    backdrop-filter: var(--pane-blur);
+    box-shadow: var(--rim), var(--shadow-well);
 }
 
 .segmented.pills::before {
     border-radius: 999px;
     background: var(--bg);
-    box-shadow: 0 1px 3px rgb(0 0 0 / .12);
+    box-shadow: var(--shadow-soft);
 }
 
 body.dark-mode .segmented.pills::before {
     background: var(--fill-hover);
-    box-shadow: none;
 }
 
 .segmented.pills button {
@@ -630,7 +802,9 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button {
     overflow: auto;
     border: 1px solid var(--line);
     border-radius: 1rem;
-    background: var(--bg);
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
     color: var(--text);
     box-shadow: var(--shadow-menu);
     opacity: 0;
@@ -724,8 +898,8 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button {
 
 .segmented.display-mode-container::before,
 body.dark-mode .segmented.display-mode-container::before {
-    background: var(--text);
-    box-shadow: none;
+    background: var(--primary-face), var(--text);
+    box-shadow: var(--shadow-raised);
 }
 
 .segmented.display-mode-container button[aria-pressed="true"] {
@@ -769,7 +943,9 @@ body.dark-mode .segmented.display-mode-container::before {
     padding: 0;
     border: 1px solid var(--line);
     border-radius: 1.25rem;
-    background: var(--bg);
+    background: var(--glass);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
     color: var(--text);
     overscroll-behavior: contain;
     box-shadow: var(--shadow-menu);
@@ -877,7 +1053,7 @@ body:has(.dialog[open]) {
 }
 
 #app:fullscreen {
-    background: var(--bg);
+    background: var(--bg-glow), var(--bg);
     overflow: auto;
 }
 
@@ -892,7 +1068,8 @@ body:has(.dialog[open]) {
         transition: none !important;
     }
 
-    button:active:not(:disabled) {
+    button:active:not(:disabled),
+    :is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button):is(:hover, :active, [data-touch]):not(:disabled) {
         transform: none;
     }
 }
