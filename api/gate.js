@@ -8,7 +8,7 @@
 // 4. Convex create/share: the site-wide limits (30 a minute, 500 a day), then the write.
 // Convex refuses all of this unless it comes from here with WRITE_GATE_SECRET.
 import { makeFunctionReference } from 'convex/server';
-import { callerId, captchaKeys, convex, convexFailure, gateSecret, oddClient, readCall, reply, verifyCaptcha } from './_lib/backend.js';
+import { callerId, captchaKeys, convex, convexFailure, gateSecret, oddClient, readCall, reply, verifyCaptcha, wantsSnapshot } from './_lib/backend.js';
 
 const admit = makeFunctionReference('timers:admit');
 const calls = {
@@ -20,7 +20,7 @@ export async function POST(request) {
     const call = await readCall(request, Object.keys(calls));
     if (call instanceof Response) return call;
     // Snapshot links only: sharing a live timer never adds a row and goes through /api/write.
-    if (call.fn === 'snapshot' && !('snapshot' in (call.args.destination ?? {}))) return reply(400, { error: 'invalid' });
+    if (call.fn === 'snapshot' && !wantsSnapshot(call.args)) return reply(400, { error: 'invalid' });
 
     const keys = captchaKeys();
     const answered = call.captcha !== undefined;
