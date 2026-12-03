@@ -1726,6 +1726,10 @@ function routeChanged() {
     if (route === lastRoute) return; // hashchange and popstate can both report one move
     const entering = !lastRoute && route;
     const leaving = lastRoute && !route;
+    // Taken as handled from here on. A link click reports the same move twice (popstate, then
+    // hashchange) and the screen changes a frame later, inside the transition: without this the
+    // second report started another transition over the first, from the screen already changed.
+    lastRoute = route;
     if (!document.startViewTransition || reducedMotion.matches || !(entering || leaving)
         || document.documentElement.classList.contains('theme-reveal') || document.fullscreenElement) {
         showRoute();

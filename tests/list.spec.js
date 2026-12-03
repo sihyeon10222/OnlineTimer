@@ -42,21 +42,42 @@ test.describe('saved list', () => {
 
     test('the name travels to the heading and back, and nothing is left named', async ({ page }) => {
         await seed(page);
-        const groups = () => page.evaluate(() => document.getAnimations()
-            .some(animation => animation.effect?.pseudoElement === '::view-transition-group(timer-name)'));
+        // How far the name travels, in pixels: where its moving box starts, against where the
+        // name stands on the new screen. Zero would mean it only faded in place.
+        const travel = selector => page.evaluate(target => {
+            const group = document.getAnimations().find(animation => animation.effect?.pseudoElement === '::view-transition-group(timer-name)');
+            if (!group) return 0;
+            const start = new DOMMatrix(group.effect.getKeyframes()[0].transform);
+            const end = document.querySelector(target).getBoundingClientRect();
+            return Math.hypot(start.e - end.left, start.f - end.top);
+        }, selector);
+        let opened = 0;
+        await page.exposeFunction('routeOpened', () => { opened += 1; });
+        await page.evaluate(() => new MutationObserver(() => window.routeOpened())
+            .observe(document.querySelector('#timer-view'), { attributes: true, attributeFilter: ['class'] }));
         const named = () => page.evaluate(() => [...document.querySelectorAll('*')].filter(element => element.style.viewTransitionName).length);
 
         await page.locator('.timer-list-info').nth(1).click();
         await expect(page.locator('#timer-name-display')).toHaveText('운동');
-        expect(await groups()).toBe(true);
+        expect(await travel('#timer-name-display')).toBeGreaterThan(100);
         await expect.poll(named).toBe(0);
+        expect(opened).toBe(1); // the click is one move, drawn once
         await expect(page.locator('html')).not.toHaveClass(/route-moving/);
 
         await page.locator('#back-to-home').click();
         await expect(page.locator('#create-form')).toBeVisible();
-        expect(await groups()).toBe(true);
+        expect(await travel('.timer-list-item:nth-child(2) .timer-list-name')).toBeGreaterThan(100);
         await expect.poll(named).toBe(0);
         await expect(page.locator('.timer-list-item')).toHaveCount(2);
+
+        // The browser's own back button moves the name the same way (history: home, timer, home).
+        await page.goBack();
+        await expect(page.locator('#timer-name-display')).toBeVisible();
+        expect(await travel('#timer-name-display')).toBeGreaterThan(100);
+        await expect.poll(named).toBe(0);
+        await page.goBack();
+        await expect(page.locator('#create-form')).toBeVisible();
+        expect(await travel('.timer-list-item:nth-child(2) .timer-list-name')).toBeGreaterThan(100);
     });
 
     test('the server timer opens under the name it had in the list', async ({ page }) => {
