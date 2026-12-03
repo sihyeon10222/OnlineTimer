@@ -203,6 +203,68 @@
     color: var(--danger);
 }
 
+/*
+ * Nothing below the options moves when another kind of timer is picked. With room to spare (a
+ * window at least 48rem wide and 44rem tall) every set of options is laid out in the same place
+ * and only the chosen one is shown, so the area is always as tall as its tallest set and the
+ * name field and the button below it stay where they are. Phones and short windows have no
+ * room to give away: they keep only the chosen set, and the area changes height as before.
+ */
+@media (min-width: 48rem) and (min-height: 44rem) {
+    .create-options {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .create-options > .create-settings {
+        grid-area: 1 / 1;
+        grid-template-columns: minmax(0, 1fr);
+        align-content: start;
+    }
+
+    .create-settings > :not(.create-mode-selector) {
+        grid-area: 2 / 1;
+        align-self: start;
+        animation: none;
+        transition: opacity var(--motion-dropdown) var(--ease-out);
+    }
+
+    .create-options > .create-settings.hidden,
+    .create-settings > .field.hidden {
+        display: grid !important;
+    }
+
+    .create-settings:has(#sw-target-input-group:not(.hidden)) .dial--preview {
+        display: block;
+    }
+
+    .create-options > .create-settings.hidden,
+    .create-settings > .field.hidden,
+    .create-settings:has(#sw-target-input-group:not(.hidden)) .dial--preview {
+        visibility: hidden;
+    }
+
+    .create-settings > .field.hidden,
+    .create-settings:has(#sw-target-input-group:not(.hidden)) .dial--preview {
+        opacity: 0;
+        transition: none;
+    }
+}
+
+/* Beside the list (see the 68rem layout below) there is free room under the button: a message
+   appears there instead of pushing the button down. */
+@media (min-width: 68rem) {
+    .create-action {
+        position: relative;
+    }
+
+    .create-action .feedback:not(:empty) {
+        position: absolute;
+        inset: calc(100% + .625rem) 0 auto;
+        margin: 0;
+    }
+}
+
 /* Saved timers: a quiet list below, folded with one toggle. */
 .saved {
     position: relative;

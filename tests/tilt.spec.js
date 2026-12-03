@@ -63,6 +63,27 @@ test.describe('mouse', () => {
         await expect.poll(async () => (await tilt(page))[0]).toBeGreaterThan(0.9);
     });
 
+    test('a theme change holds the tilt still while the two themes are cross-faded', async ({ page }) => {
+        await page.goto(`/${pausedTimer()}`);
+        await expect(page.locator('.timer-clock')).toBeVisible();
+        const toggle = await page.locator('#theme-toggle').boundingBox();
+        await page.mouse.move(toggle.x + toggle.width / 2, toggle.y + toggle.height / 2, { steps: 4 });
+        await expect.poll(async () => (await tilt(page))[0]).toBeGreaterThan(0.8);
+        await page.mouse.down();
+        await page.mouse.up();
+        await expect(page.locator('html')).toHaveClass(/theme-reveal/);
+        const held = await tilt(page);
+        // The mouse crosses the window meanwhile: nothing turns until the fade is over.
+        await page.mouse.move(40, 40, { steps: 6 });
+        await page.waitForTimeout(200);
+        if (await page.evaluate(() => document.documentElement.classList.contains('theme-reveal'))) {
+            expect(await tilt(page)).toEqual(held);
+        }
+        await expect(page.locator('html')).not.toHaveClass(/theme-reveal/);
+        await expect.poll(async () => (await tilt(page))[0]).toBeLessThan(-0.5);
+        await expect(page.locator('body')).toHaveClass(/dark-mode/);
+    });
+
     test('the background breathes', async ({ page }) => {
         await page.goto('/');
         const breath = await page.evaluate(() => {

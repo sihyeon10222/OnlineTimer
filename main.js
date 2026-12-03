@@ -3,7 +3,7 @@ import '@fontsource-variable/archivo/wdth.css';
 import('./fonts.js');
 import './time-input.js';
 import './calendar.js';
-import './tilt.js';
+import { holdTilt } from './tilt.js';
 import './glass.js';
 import { cancelDialHint, scheduleDialHint } from './guide-hint.js';
 import { openGuide } from './guide.js';
@@ -1282,6 +1282,9 @@ function setTheme(theme, animate = false) {
         root.classList.add('theme-reveal');
         const transition = document.startViewTransition(() => applyTheme(dark));
         themeTransition = transition;
+        // The old theme is a still picture while the new one spreads over it: keep the page's
+        // tilt still as well, or the two would part and the digits would show double.
+        holdTilt(transition.finished);
         // A second click mid-way skips this one; only the latest may take the class away.
         transition.finished.finally(() => {
             if (themeTransition === transition) root.classList.remove('theme-reveal');
@@ -1655,8 +1658,12 @@ function placeCorner() {
     lift = found ? Math.round(lift) : 0;
     corner.toggleAttribute('data-crowded', !found);
     // What is under the corner drifts a few pixels with the tilt (tilt.js). A lift this close to
-    // the current one still clears everything, by what is left of the gap: stay put, do not hop.
-    if (lift && cornerLift && Math.abs(lift - cornerLift) < CORNER_GAP) return;
+    // the current one need not be taken while the current place still touches nothing: stay
+    // put, do not hop.
+    if (lift && cornerLift && Math.abs(lift - cornerLift) < CORNER_GAP) {
+        const bottom = naturalBottom - cornerLift;
+        if (!obstacles.some(rect => rect.bottom > bottom - height && rect.top < bottom)) return;
+    }
     if (lift !== cornerLift) {
         cornerLift = lift;
         corner.style.setProperty('--corner-lift', `${lift}px`);

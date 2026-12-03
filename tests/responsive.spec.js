@@ -25,9 +25,16 @@ async function capture(page, name) {
 
 async function expectLayout(page, state, scope = 'body') {
     // The help + theme pair slides away from whatever is under it: measure once it has settled.
-    await page.waitForFunction(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
-        resolve(document.getAnimations().every(animation => animation.playState !== 'running'
-            || animation.effect?.getComputedTiming().iterations === Infinity))))));
+    // It is placed a frame after the page changes and starts sliding the frame after that, so
+    // look a few frames on.
+    await page.waitForFunction(() => new Promise(resolve => {
+        let frames = 4;
+        requestAnimationFrame(function next() {
+            if ((frames -= 1) > 0) return requestAnimationFrame(next);
+            resolve(document.getAnimations().every(animation => animation.playState !== 'running'
+                || animation.effect?.getComputedTiming().iterations === Infinity));
+        });
+    }));
     const problems = await page.locator(scope).evaluate(root => {
         const viewport = document.documentElement;
         const issues = [];
@@ -38,7 +45,7 @@ async function expectLayout(page, state, scope = 'body') {
 
         const controls = 'button, a[href], input, select';
         const text = 'h1, h2, h3, #timer-display, #timer-display span, #timer-name-display, .timer-list-name, .timer-list-time';
-        const elements = [...root.querySelectorAll(`${controls}, ${text}`)].filter(element => element.checkVisibility()
+        const elements = [...root.querySelectorAll(`${controls}, ${text}`)].filter(element => element.checkVisibility({ visibilityProperty: true })
             && getComputedStyle(element).clipPath !== 'inset(50%)');
         const name = element => element.id || element.getAttribute('aria-label') || element.className || element.tagName;
         const interactive = [];
@@ -225,8 +232,32 @@ test('rotating and resizing keep the open dialog and its controls reachable', as
     await expectLayout(page, 'timer after resizing');
 });
 
+test('with room to spare, nothing below the options moves when another kind is picked', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // positions only: no entrance, no tilt
+    await page.addInitScript(() => localStorage.setItem('guide.dial', JSON.stringify({ shown: 0, learned: true })));
+    await page.goto('/');
+    const places = () => page.evaluate(() => ['.timer-type-selector', '.name-field', '#create-btn', '#timer-list-section']
+        .map(selector => { const box = document.querySelector(selector).getBoundingClientRect(); return [Math.round(box.left), Math.round(box.top)]; }));
+    const before = await places();
+    for (const button of ['#mode-target', '#type-stopwatch', '#sw-mode-target', '#sw-mode-immediate', '#type-countdown', '#mode-duration']) {
+        await page.locator(button).click();
+        expect(await places(), button).toEqual(before);
+    }
+    // Only the chosen options can be reached.
+    await expect(page.locator('#countdown-minutes')).toBeVisible();
+    await expect(page.locator('#target-date')).toBeHidden();
+    await expect(page.locator('#sw-target-date')).toBeHidden();
+    // A message appears under the button instead of pushing it down.
+    await page.locator('#countdown-minutes').fill('0');
+    await page.locator('#create-btn').click();
+    await expect(page.locator('#create-status')).not.toBeEmpty();
+    expect(await places()).toEqual(before);
+});
+
+// A short window keeps only the chosen options, and the area changes height as before.
 test('motion follows form changes, list updates, dialogs and keyboard interaction', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setViewportSize({ width: 1280, height: 680 });
     await page.goto('/');
     await loadSavedTimers(page);
 

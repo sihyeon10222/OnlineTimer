@@ -28,7 +28,24 @@ function write() {
     root.style.setProperty('--tilt-y', shown.y.toFixed(3));
 }
 
+// While the page is being cross-faded as two pictures (a theme change), the old picture cannot
+// move. Hold the tilt where it is until that is over, so the two pictures stay in register,
+// then carry on from there toward wherever the pointer or the hand has gone meanwhile.
+let holding = 0;
+export function holdTilt(until) {
+    holding += 1;
+    Promise.resolve(until).catch(() => {}).finally(() => {
+        holding -= 1;
+        if (!holding) aim(target.x, target.y, follow);
+    });
+}
+
 function step(time) {
+    if (holding) {
+        frame = undefined;
+        last = 0;
+        return;
+    }
     const ease = last ? 1 - Math.exp(-Math.min(0.1, (time - last) / 1000) * follow) : 0;
     last = time;
     shown.x += (target.x - shown.x) * ease;
@@ -45,7 +62,7 @@ function aim(x, y, speed = FOLLOW) {
     follow = speed;
     target.x = reducedMotion.matches ? 0 : clamp(x);
     target.y = reducedMotion.matches ? 0 : clamp(y);
-    if (frame === undefined && (Math.abs(target.x - shown.x) >= SETTLED || Math.abs(target.y - shown.y) >= SETTLED)) {
+    if (frame === undefined && !holding && (Math.abs(target.x - shown.x) >= SETTLED || Math.abs(target.y - shown.y) >= SETTLED)) {
         frame = requestAnimationFrame(step);
     }
 }

@@ -117,7 +117,9 @@
     align-content: center;
     inline-size: 100%;
     min-inline-size: 0;
-    min-block-size: clamp(5rem, 22vw, 16rem);
+    /* As tall as the digits can ever be drawn, so a change of unit (larger digits) moves
+       nothing around them. */
+    min-block-size: max(clamp(5rem, 22vw, 16rem), var(--clock-height-limit));
     color: var(--text);
     font-family: var(--font-digits);
     font-size: clamp(1.5rem, 9vw, 8.625rem);
@@ -219,6 +221,9 @@
 }
 
 .timer-info {
+    /* Its line is kept while it has nothing to say (see .hidden below): the clock and the
+       buttons do not shift when an end time appears. */
+    min-block-size: 1lh;
     max-inline-size: 100%;
     color: var(--muted);
     font-size: .875rem;
@@ -229,8 +234,16 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
+    align-items: center;
     gap: .5rem;
     inline-size: 100%;
+    /* The main button's height, also when only smaller buttons are left. */
+    min-block-size: 3.25rem;
+}
+
+#app:not(:fullscreen) #timer-info.hidden {
+    display: block !important;
+    visibility: hidden;
 }
 
 .timer-controls > .primary-btn {
