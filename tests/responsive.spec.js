@@ -148,7 +148,13 @@ for (const [width, height] of viewports) {
             await expect(page.getByRole('heading', { level: 1 })).toHaveText('새 타이머 만들기');
             const form = await page.locator('#create-form').boundingBox();
             const list = await page.locator('#timer-list-section').boundingBox();
-            expect(list.y).toBeGreaterThan(form.y + form.height);
+            // 68rem and wider: the list stands to the right of the form; narrower: below it.
+            if (width >= 68 * 16) {
+                expect(list.x).toBeGreaterThanOrEqual(form.x + form.width);
+                expect(Math.abs(list.y - form.y)).toBeLessThan(2);
+            } else {
+                expect(list.y).toBeGreaterThan(form.y + form.height);
+            }
             if (sampleWidths.includes(width)) await capture(page, `${width}-create`);
 
             await page.locator('#mode-target').click();
