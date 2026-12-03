@@ -1,11 +1,12 @@
 // Slot-machine digits: each digit is a reel that rolls to its new value.
 //
 // The real digit stays in the DOM (transparent) so text, width and baseline are unchanged.
-// What you see is .reel::after: a three-line strip (previous, current, next digit) shifted by a
-// fraction of a line. A frame loop moves a continuous position along the roll and redraws only
-// that small strip, so nothing tall is ever handed to the GPU. (A full 0–9 strip was ~15,000px
-// tall at clock size; on 2× and 3× screens that exceeds the GPU texture limit, which drew the
-// moving strip slightly off and made it jump back when the roll ended.)
+// What you see is .reel::after: a short strip of digits, one em apart, shifted by a fraction of
+// a line, so a digit follows closely behind the one leaving. A frame loop moves a continuous
+// position along the roll and redraws only that small strip, so nothing tall is ever handed to
+// the GPU. (A full 0–9 strip was ~15,000px tall at clock size; on 2× and 3× screens that exceeds
+// the GPU texture limit, which drew the moving strip slightly off and made it jump back when the
+// roll ended.)
 //
 // Rolls follow a damped spring with some starting speed: the reel glides off, slows down on its
 // own, eases a little past the digit and settles back, all on one continuous curve. Damping is
@@ -19,6 +20,7 @@ const CYCLE = 10;
 const REST = 20; // positions are kept around here; any integer shows the digit (position mod 10)
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
+// `stagger`: how much later each further reel lands, so they stop one after another.
 const TICK = { duration: 620, steps: 0, overshoot: 0.1 };
 const FLOURISH = { duration: 800, steps: 10, overshoot: 0.12, stagger: 55 };
 const INTRO = { duration: 950, steps: 15, overshoot: 0.14, stagger: 50 };
@@ -42,7 +44,7 @@ function simulate(zeta) {
     return samples;
 }
 
-const smoothstep = u => u * u * (3 - 2 * u);
+const smoothstep = u => u * u * (3 - 2 * u); // 0 → 1, starting and ending with zero speed
 // A spring never quite arrives: its leftover offset, times a long distance, used to crawl at
 // sub-pixel speed and then snap a few pixels in the last frame. Fade that leftover out over the
 // last 40% so the curve reaches exactly 1, with zero speed, at the end.
@@ -66,8 +68,9 @@ function springCurve(fraction) {
     for (let step = 0; step < 24; step += 1) {
         const zeta = (low + high) / 2;
         samples = simulate(zeta);
-        const overshoot = Math.max(...samples) - 1;
-        if (overshoot > fraction) low = zeta; else high = zeta;
+        let peak = 0;
+        for (const x of samples) if (x > peak) peak = x;
+        if (peak - 1 > fraction) low = zeta; else high = zeta;
     }
     const curve = land(Array.from({ length: SAMPLES + 1 }, (_, index) =>
         samples[Math.round(index / SAMPLES * (samples.length - 1))]));
@@ -85,16 +88,38 @@ function along(path, u) {
 
 const digitAt = index => ((index % CYCLE) + CYCLE) % CYCLE;
 
-// Show the strip at a (fractional) position: rows i−1, i, i+1 with the window offset by the fraction.
+// How much of a digit is there, by how far (in lines) it is from the row. It is whole while it
+// is near, then thins out, and is gone exactly one line away: where the next digit has taken its
+// place. So nothing is ever removed while it can still be seen. The stretch where it stays whole
+// is wider than any overshoot, so a digit springing past its place does not dim.
+const WHOLE = 0.45;
+const presence = distance => 1 - smoothstep(Math.min(1, Math.max(0, (distance - WHOLE) / (1 - WHOLE))));
+
+const BLANK = ' '; // keeps its line in the strip, draws nothing
+
+// Show the strip at a (fractional) position. The strip is three lines: a spare one, then the
+// two rows the position lies between (the middle line is `row`, which is what stands in the
+// window when the position is a whole number). --f shifts the strip by the fraction of a line;
+// --upper and --lower are how much of each of the two rows is there (see `presence`).
+//
+// Only the rows a roll actually passes (reel.reelSpan, from where it starts to where it lands)
+// are drawn, so a roll that springs a little past its digit shows nothing beyond it.
 function draw(reel, position) {
     const row = Math.floor(position);
-    if (reel.reelRow !== row) {
-        reel.reelRow = row;
-        reel.dataset.strip = `${digitAt(row - 1)}\n${digitAt(row)}\n${digitAt(row + 1)}`;
+    const fraction = position - row;
+    const rest = Math.round(position);
+    const [first, last] = reel.reelSpan ?? [rest, rest];
+    const shown = index => (index >= first && index <= last ? digitAt(index) : BLANK);
+    const strip = `${BLANK}\n${shown(row)}\n${shown(row + 1)}`;
+    if (reel.reelStrip !== strip) {
+        reel.reelStrip = strip;
+        reel.dataset.strip = strip;
     }
     const speed = Math.abs(position - (reel.reelPos ?? position));
     reel.reelPos = position;
-    reel.style.setProperty('--f', (position - row).toFixed(4));
+    reel.style.setProperty('--f', fraction.toFixed(4));
+    reel.style.setProperty('--upper', presence(fraction).toFixed(3));
+    reel.style.setProperty('--lower', presence(1 - fraction).toFixed(3));
     reel.style.setProperty('--blur', `${Math.min(MAX_BLUR, speed * 0.03).toFixed(4)}em`);
 }
 
@@ -111,63 +136,62 @@ function step(now) {
         }
         const elapsed = now - motion.start;
         if (elapsed >= motion.duration) {
+            reel.reelMotion = null;
+            reel.reelSpan = null;
+            moving.delete(reel);
             draw(reel, motion.path.at(-1));
             reel.style.setProperty('--blur', '0em');
-            reel.reelMotion = null;
-            moving.delete(reel);
         } else {
-            draw(reel, elapsed < 0 ? motion.path[0] : along(motion.path, elapsed / motion.duration));
+            draw(reel, along(motion.path, elapsed / motion.duration));
         }
     }
     frame = moving.size ? requestAnimationFrame(step) : 0;
 }
 
-function run(reel, path, duration, delay) {
+function run(reel, path, duration) {
     if (reducedMotion.matches) {
         reel.reelMotion = null;
+        reel.reelSpan = null;
         moving.delete(reel);
         draw(reel, path.at(-1));
+        reel.style.setProperty('--blur', '0em');
         return;
     }
-    reel.reelMotion = { path, duration, start: performance.now() + delay };
+    // The rows between where this roll starts (possibly mid-roll) and the digit it lands on.
+    const from = path[0];
+    const to = path.at(-1);
+    reel.reelSpan = [Math.floor(Math.min(from, to) + 1e-6), Math.ceil(Math.max(from, to) - 1e-6)];
+    reel.reelMotion = { path, duration, start: performance.now() };
     moving.add(reel);
-    reel.reelPos = path[0]; // a whole-cycle move to the start is not speed: no blur spike
-    draw(reel, path[0]);
+    reel.reelPos = from; // a whole-cycle move to the start is not speed: no blur spike
+    draw(reel, from);
     frame ||= requestAnimationFrame(step);
 }
 
-function play(reel, from, to, { duration, overshoot }, delay = 0) {
+function play(reel, from, to, { overshoot }, duration) {
     const curve = springCurve(Math.min(0.5, overshoot / (Math.abs(to - from) || 1)));
-    run(reel, curve.map(progress => from + (to - from) * progress), duration, delay);
+    run(reel, curve.map(progress => from + (to - from) * progress), duration);
 }
-
-const ease = u => u * u * (3 - 2 * u); // starts and ends with zero speed
 
 // A new digit while the reel is still moving: keep the current path (and its speed) and bend
 // the remaining part so it lands on the new digit instead. No restart, no change of direction.
 function retarget(reel, to, down) {
     const motion = reel.reelMotion;
     if (!motion || reducedMotion.matches) return false;
-    const now = performance.now();
-    const elapsed = now - motion.start;
+    const elapsed = Math.max(0, performance.now() - motion.start);
     const remaining = motion.duration - elapsed;
     if (remaining < 160) return false;
     const glyph = digitAt(Math.round(motion.path.at(-1)));
     const shift = down ? -((glyph - to + CYCLE) % CYCLE) : (to - glyph + CYCLE) % CYCLE;
-    if (elapsed <= 0) {
-        // Still waiting for its turn to start: aim the whole path at the new digit.
-        run(reel, motion.path.map(position => position + shift), motion.duration, -elapsed);
-        return true;
-    }
     const path = Array.from({ length: SAMPLES + 1 }, (_, index) => {
         const s = index / SAMPLES;
-        return along(motion.path, (elapsed + s * remaining) / motion.duration) + shift * ease(s);
+        return along(motion.path, (elapsed + s * remaining) / motion.duration) + shift * smoothstep(s);
     });
-    run(reel, path, remaining, 0);
+    run(reel, path, remaining);
     return true;
 }
 
-function spin(reel, to, timing, delay, down) {
+function spin(reel, to, timing, duration, down) {
     if (retarget(reel, to, down)) return;
     // Start from where the reel is, moved by whole cycles (same digit) back near REST.
     let start = reel.reelPos ?? REST;
@@ -175,14 +199,17 @@ function spin(reel, to, timing, delay, down) {
     const glyph = digitAt(Math.round(start));
     // Countdowns roll down (digits arrive from above), stopwatches up.
     const steps = (down ? (glyph - to + CYCLE) % CYCLE : (to - glyph + CYCLE) % CYCLE) + timing.steps;
-    play(reel, start, Math.round(start) + (down ? -steps : steps), timing, delay);
+    play(reel, start, Math.round(start) + (down ? -steps : steps), timing, duration);
 }
 
-// Opening spin: each reel runs onto its digit, left to right, in the direction the timer counts.
+// Opening spin: every reel starts turning at once, in the direction the timer counts, and they
+// land on their digits one after another, left to right. Each reel to the right runs a little
+// longer and one digit further, so none of them stands still waiting for its turn.
 function intro(container, down) {
     container.querySelectorAll('.reel').forEach((reel, index) => {
         const to = reel.reelPos;
-        play(reel, to + (down ? INTRO.steps : -INTRO.steps), to, INTRO, index * INTRO.stagger);
+        const steps = INTRO.steps + index;
+        play(reel, to + (down ? steps : -steps), to, INTRO, INTRO.duration + index * INTRO.stagger);
     });
 }
 
@@ -209,14 +236,15 @@ export function setReels(container, text, { down = false, entrance = false, flou
         build(container, chars);
         if (entrance) intro(container, down);
     } else {
-        const reels = [...container.childNodes];
+        const reels = container.childNodes;
         let order = 0;
         chars.forEach((char, index) => {
             const reel = reels[index];
             if (reel.nodeType !== Node.ELEMENT_NODE || reel.textContent === char) return;
             reel.textContent = char;
-            if (flourish) spin(reel, Number(char), FLOURISH, order++ * FLOURISH.stagger, down);
-            else spin(reel, Number(char), TICK, 0, down);
+            // Changed reels all start at once and, in a flourish, land one after another.
+            if (flourish) spin(reel, Number(char), FLOURISH, FLOURISH.duration + order++ * FLOURISH.stagger, down);
+            else spin(reel, Number(char), TICK, TICK.duration, down);
         });
     }
     container.reelShape = shape;

@@ -1,0 +1,111 @@
+import { expect, test } from '@playwright/test';
+import { encodeSnapshot, normalizeLegacy } from '../legacy.js';
+
+// The page reacts to where it is looked at from: the mouse on a computer, the gyroscope on a
+// phone. The digits turn in perspective; nothing may spill outside the window.
+test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('guide.dial', JSON.stringify({ shown: 0, learned: true })));
+});
+
+const pausedTimer = () => encodeSnapshot(normalizeLegacy(
+    { type: 'countdown', active: false, pauseTime: 754, duration: 3600, timerName: '회의 발표' }, Date.now()
+));
+const tilt = page => page.evaluate(() => ['--tilt-x', '--tilt-y'].map(name => Number(document.documentElement.style.getPropertyValue(name) || 0)));
+// How far the element is turned sideways (0 when it faces straight ahead): the matrix term that
+// only a rotation about the vertical axis fills in.
+const turn = (page, selector) => page.locator(selector).evaluate(element => {
+    const matrix = getComputedStyle(element).transform.match(/^matrix3d\((.+)\)$/);
+    return matrix ? Math.abs(Number(matrix[1].split(',')[2])) : 0;
+});
+const overflow = page => page.evaluate(() => {
+    const root = document.documentElement;
+    return [root.scrollWidth - root.clientWidth, root.scrollHeight - root.clientHeight];
+});
+
+test.describe('mouse', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+
+    test('the clock turns toward the mouse and stays inside the window', async ({ page }) => {
+        await page.goto(`/${pausedTimer()}`);
+        await expect(page.locator('.timer-clock')).toBeVisible();
+        // Facing straight ahead before anything moves, and the digits are plain: no shadows.
+        expect(await page.locator('.reel').first().evaluate(reel => getComputedStyle(reel, '::after').textShadow)).toBe('none');
+        expect(await turn(page, '.timer-clock')).toBe(0);
+        const before = await overflow(page);
+
+        for (const [x, y, signX, signY] of [[1270, 10, 1, -1], [10, 790, -1, 1]]) {
+            await page.mouse.move(x, y, { steps: 4 });
+            await expect.poll(async () => Math.abs((await tilt(page))[0])).toBeGreaterThan(0.9);
+            const [tiltX, tiltY] = await tilt(page);
+            expect(Math.sign(tiltX)).toBe(signX);
+            expect(Math.sign(tiltY)).toBe(signY);
+            expect(await turn(page, '.timer-clock')).toBeGreaterThan(0.05);
+            expect(await overflow(page)).toEqual(before);
+            const clock = await page.locator('.timer-clock').boundingBox();
+            expect(clock.x).toBeGreaterThanOrEqual(0);
+            expect(clock.x + clock.width).toBeLessThanOrEqual(1280);
+        }
+
+        // The buttons stay where they can be pressed.
+        await page.locator('#toggle-btn').click();
+        await expect(page.locator('#toggle-label')).toHaveText('일시정지');
+    });
+
+    test('the create screen turns its digits too, and they still take input', async ({ page }) => {
+        await page.goto('/');
+        const before = await overflow(page);
+        await page.mouse.move(1270, 790, { steps: 4 });
+        await expect.poll(async () => (await tilt(page))[0]).toBeGreaterThan(0.9);
+        expect(await turn(page, '#duration-input-group .dial')).toBeGreaterThan(0.05);
+        expect(await overflow(page)).toEqual(before);
+        await page.locator('[data-minutes="5"]').click();
+        await expect(page.locator('#countdown-minutes')).toHaveValue('15');
+        await page.locator('#countdown-minutes').fill('42');
+        await expect(page.locator('#countdown-minutes')).toHaveValue('42');
+        // While a field is being typed in the dial holds still, so the caret sits on the digits.
+        await expect(page.locator('#countdown-minutes')).toBeFocused();
+        expect(await turn(page, '#duration-input-group .dial')).toBe(0);
+    });
+
+    test.describe('reduced motion', () => {
+        test.use({ reducedMotion: 'reduce' });
+
+        test('nothing turns', async ({ page }) => {
+            await page.goto(`/${pausedTimer()}`);
+            await expect(page.locator('.timer-clock')).toBeVisible();
+            await page.mouse.move(1270, 10, { steps: 4 });
+            await page.waitForTimeout(400);
+            expect(await tilt(page)).toEqual([0, 0]);
+            expect(await turn(page, '.timer-clock')).toBe(0);
+        });
+    });
+});
+
+test.describe('gyroscope', () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    const hold = (page, beta, gamma) => page.evaluate(([beta, gamma]) => {
+        window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta, gamma }));
+    }, [beta, gamma]);
+
+    test('turning the phone tilts the page, from however it was being held', async ({ page }) => {
+        await page.goto(`/${pausedTimer()}`);
+        await expect(page.locator('.timer-clock')).toBeVisible();
+        const before = await overflow(page);
+        // Held at 50°: that is the resting pose, so nothing tilts yet.
+        await hold(page, 50, 0);
+        await page.waitForTimeout(200);
+        expect(await tilt(page)).toEqual([0, 0]);
+
+        // Right edge down and top edge toward the viewer.
+        for (let step = 1; step <= 15; step += 1) await hold(page, 50 + step, step);
+        await expect.poll(async () => (await tilt(page))[0]).toBeGreaterThan(0.5);
+        expect((await tilt(page))[1]).toBeGreaterThan(0.5);
+        expect(await turn(page, '.timer-clock')).toBeGreaterThan(0.03);
+        expect(await overflow(page)).toEqual(before);
+
+        // A sensor that reports nothing changes nothing.
+        await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation')));
+        expect((await tilt(page))[0]).toBeGreaterThan(0.5);
+    });
+});

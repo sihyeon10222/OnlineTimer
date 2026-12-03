@@ -3,7 +3,7 @@
 // per timer in Convex. They do not count toward the hourly allowance for new timers.
 // Convex refuses all of them unless they come from here with WRITE_GATE_SECRET.
 import { makeFunctionReference } from 'convex/server';
-import { convex, convexFailure, gateSecret, readCall, reply } from './_lib/backend.js';
+import { convex, convexFailure, gateSecret, readCall, reply, wantsSnapshot } from './_lib/backend.js';
 
 const calls = {
     apply: makeFunctionReference('timers:apply'),
@@ -17,7 +17,7 @@ export async function POST(request) {
     const call = await readCall(request, Object.keys(calls));
     if (call instanceof Response) return call;
     // Snapshot links add rows, so they only go through /api/gate.
-    if (call.fn === 'share' && 'snapshot' in (call.args.destination ?? {})) return reply(400, { error: 'invalid' });
+    if (call.fn === 'share' && wantsSnapshot(call.args)) return reply(400, { error: 'invalid' });
 
     const gate = gateSecret();
     try {

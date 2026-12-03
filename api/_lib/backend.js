@@ -40,6 +40,13 @@ export async function readCall(request, allowed) {
     return call;
 }
 
+// Whether a share call asks for a snapshot link (a new row) rather than a live timer's link.
+// The destination comes from the request, so it may be anything at all.
+export function wantsSnapshot(args) {
+    const destination = args.destination;
+    return typeof destination === 'object' && destination !== null && 'snapshot' in destination;
+}
+
 // Convex's own refusals (rateLimited, invalid, forbidden, …) pass through for the app's messages;
 // anything else is reported as unavailable without details.
 export function convexFailure(error) {

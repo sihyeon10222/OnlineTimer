@@ -170,7 +170,12 @@
  * The last term caps the size from the JS width estimate (real glyphs measure at most ~70% of it),
  * so a stale pixel fit can never overflow while the container resizes.
  */
+/*
+ * The clock turns to face the mouse (or follows the gyroscope). The perspective scales with the
+ * display, so the turned clock stays inside the room the fit below leaves around it at any size.
+ */
 .timer-clock {
+    transform: perspective(140cqi) rotateX(var(--turn-x)) rotateY(var(--turn-y));
     display: flex;
     inline-size: max-content;
     font-size: min(var(--clock-height-limit), var(--clock-fit-size, calc(75cqi / var(--timer-fit, 5.5))), calc(135cqi / var(--timer-fit, 5.5)));
@@ -353,35 +358,91 @@
 /*
  * Slot-machine reels. The transparent real digit keeps width, baseline and text.
  * ::after is a three-line strip (previous, current, next digit; set by reels.js in data-strip)
- * shifted by --f, a fraction of a line. Lines are 1.5em apart and the window is one line.
+ * shifted by --f, a fraction of a line. A line is 1em, the height of the real digit's own line,
+ * and the glyph sits at .135em–.845em of it (Archivo, measured), so on the strip one digit
+ * follows .29em behind the other, like the numbers on a wheel.
  *
- * In the clock face the digit glyph sits at .385em–1.095em of that line (Archivo, measured), so
- * the mask is fully opaque just around the glyph and fades out within .11em beyond it: at rest
- * the digit is untouched, and while rolling a digit vanishes as soon as it leaves the row.
+ * The window is taller than the digit and has no edge: beyond the glyph the strip fades out
+ * slowly over --reel-reach, gently at first and gently again where it ends, so a digit leaving
+ * the row thins out as it goes rather than being cut off. On top of that each digit fades with
+ * its distance from the row (see ::after below), so a digit at rest stands alone in the window,
+ * untouched, and the one it replaced has faded out completely by then.
  */
 .reel {
+    --reel-reach: .62em;
+    /* The window extends this far beyond the digit's own line to hold that reach. */
+    --reel-room: calc(var(--reel-reach) - .12em);
+    /* The glyph's edges, from the top of this (padded) box. */
+    --glyph-top: calc(var(--reel-room) + .135em);
+    --glyph-bottom: calc(var(--reel-room) + .845em);
+
     position: relative;
     display: inline-flex;
-    padding-block: .25em;
-    margin-block: -.25em;
+    padding-block: var(--reel-room);
+    margin-block: calc(var(--reel-room) * -1);
     overflow: hidden;
     overflow: clip;
+    /* The tall window lies over whatever is above and below the digits: let clicks through. */
+    pointer-events: none;
     -webkit-text-fill-color: transparent;
     --reel-fade: linear-gradient(to bottom,
-        transparent .255em, #000 .365em, #000 1.115em, transparent 1.225em);
+        transparent calc(var(--glyph-top) - var(--reel-reach)),
+        rgb(0 0 0 / .02) calc(var(--glyph-top) - var(--reel-reach) * .9),
+        rgb(0 0 0 / .07) calc(var(--glyph-top) - var(--reel-reach) * .8),
+        rgb(0 0 0 / .16) calc(var(--glyph-top) - var(--reel-reach) * .7),
+        rgb(0 0 0 / .28) calc(var(--glyph-top) - var(--reel-reach) * .6),
+        rgb(0 0 0 / .43) calc(var(--glyph-top) - var(--reel-reach) * .5),
+        rgb(0 0 0 / .59) calc(var(--glyph-top) - var(--reel-reach) * .4),
+        rgb(0 0 0 / .74) calc(var(--glyph-top) - var(--reel-reach) * .3),
+        rgb(0 0 0 / .87) calc(var(--glyph-top) - var(--reel-reach) * .2),
+        rgb(0 0 0 / .96) calc(var(--glyph-top) - var(--reel-reach) * .1),
+        #000 calc(var(--glyph-top) - .01em),
+        #000 calc(var(--glyph-bottom) + .01em),
+        rgb(0 0 0 / .96) calc(var(--glyph-bottom) + var(--reel-reach) * .1),
+        rgb(0 0 0 / .87) calc(var(--glyph-bottom) + var(--reel-reach) * .2),
+        rgb(0 0 0 / .74) calc(var(--glyph-bottom) + var(--reel-reach) * .3),
+        rgb(0 0 0 / .59) calc(var(--glyph-bottom) + var(--reel-reach) * .4),
+        rgb(0 0 0 / .43) calc(var(--glyph-bottom) + var(--reel-reach) * .5),
+        rgb(0 0 0 / .28) calc(var(--glyph-bottom) + var(--reel-reach) * .6),
+        rgb(0 0 0 / .16) calc(var(--glyph-bottom) + var(--reel-reach) * .7),
+        rgb(0 0 0 / .07) calc(var(--glyph-bottom) + var(--reel-reach) * .8),
+        rgb(0 0 0 / .02) calc(var(--glyph-bottom) + var(--reel-reach) * .9),
+        transparent calc(var(--glyph-bottom) + var(--reel-reach)));
     -webkit-mask-image: var(--reel-fade);
     mask-image: var(--reel-fade);
 }
 
+/* Fullscreen digits nearly fill the screen: what rolls past its edge is simply cut there,
+   rather than making the view scroll. */
+#app:fullscreen .timer-face {
+    overflow-y: clip;
+}
+
+/* The name and status stay readable while digits roll up behind them. */
+.timer-heading {
+    position: relative;
+    z-index: 1;
+}
+
 .reel::after {
     position: absolute;
-    inset: 0 0 auto;
+    inset: var(--reel-room) 0 auto;
     -webkit-text-fill-color: currentColor;
-    line-height: 1.5;
+    line-height: 1;
     text-align: center;
     white-space: pre;
     transform: translateY(calc((1 + var(--f, 0)) * -100% / 3));
     filter: blur(var(--blur, 0em));
+    /* The strip's lines: a spare one, never shown, then the two rows the reel is between. Each
+       is as present as reels.js says (--upper, --lower): a digit thins out as it gets a line
+       away from the row, so it is already gone when the next one has taken its place and
+       nothing is removed while it can still be seen. The steps fall in the gaps between digits. */
+    --strip-fade: linear-gradient(to bottom,
+        transparent 33.4%,
+        rgb(0 0 0 / var(--upper, 1)) 33.4%, rgb(0 0 0 / var(--upper, 1)) 66.6%,
+        rgb(0 0 0 / var(--lower, 0)) 66.6%);
+    -webkit-mask-image: var(--strip-fade);
+    mask-image: var(--strip-fade);
     content: attr(data-strip);
 }
 

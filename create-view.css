@@ -80,6 +80,13 @@
     justify-content: center;
     gap: 0;
     inline-size: 100%;
+    /* The digits turn with the tilt, like the clock on the timer screen. */
+    transform: perspective(200cqi) rotateX(var(--turn-x)) rotateY(var(--turn-y));
+}
+
+/* A field being typed in holds still: the caret has to sit on the digits. */
+.dial:focus-within {
+    transform: none;
 }
 
 .dial .number-field {
@@ -422,6 +429,11 @@
 
 .dial input:focus + .dial-reels {
     opacity: 0;
+}
+
+/* The switch above and the unit labels below are close: a little less reach than the clock. */
+.dial-reels .reel {
+    --reel-reach: .48em;
 }
 
 /* Reset sits with the presets, set apart as a quieter action. */

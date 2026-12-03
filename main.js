@@ -3,6 +3,8 @@ import '@fontsource-variable/archivo/wdth.css';
 import('./fonts.js');
 import './time-input.js';
 import './calendar.js';
+import './tilt.js';
+import './glass.js';
 import { cancelDialHint, scheduleDialHint } from './guide-hint.js';
 import { openGuide } from './guide.js';
 import { setReels } from './reels.js';
@@ -1603,6 +1605,9 @@ function placeCorner() {
     }
     lift = found ? Math.round(lift) : 0;
     corner.toggleAttribute('data-crowded', !found);
+    // What is under the corner drifts a few pixels with the tilt (tilt.js). A lift this close to
+    // the current one still clears everything, by what is left of the gap: stay put, do not hop.
+    if (lift && cornerLift && Math.abs(lift - cornerLift) < CORNER_GAP) return;
     if (lift !== cornerLift) {
         cornerLift = lift;
         corner.style.setProperty('--corner-lift', `${lift}px`);

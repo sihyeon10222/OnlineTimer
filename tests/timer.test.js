@@ -148,3 +148,28 @@ test('edit renames any timer and moves only an end-time countdown', () => {
     // A finished end-time countdown can still be renamed.
     assert.equal(transitionTimer(deadline, { type: 'edit', name: 'c' }, now + 2000).name, 'c');
 });
+
+test('a share call is a snapshot request only when its destination is an object naming one', async () => {
+    const { wantsSnapshot } = await import('../api/_lib/backend.js');
+    assert.equal(wantsSnapshot({ destination: { snapshot: 'E,1', nonce: 'a' } }), true);
+    assert.equal(wantsSnapshot({ destination: { roomId: 'a' } }), false);
+    // Anything a caller may send instead of an object is refused, not a crash.
+    for (const destination of ['snapshot', 5, null, undefined, true, []]) assert.equal(wantsSnapshot({ destination }), false);
+});
+
+test('the write functions refuse a malformed destination before reaching the database', async () => {
+    const call = body => new Request('https://timer.test/api', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+    });
+    const gate = await import('../api/gate.js');
+    const write = await import('../api/write.js');
+    for (const destination of ['snapshot', 7, null, { roomId: 'a' }]) {
+        const response = await gate.POST(call({ fn: 'snapshot', args: { destination } }));
+        assert.equal(response.status, 400);
+        assert.deepEqual(await response.json(), { error: 'invalid' });
+    }
+    // A snapshot link adds a row, so it may not come in through the plain write path.
+    const response = await write.POST(call({ fn: 'share', args: { destination: { snapshot: 'E,1', nonce: 'a' } } }));
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'invalid' });
+});
