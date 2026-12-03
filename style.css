@@ -1331,6 +1331,32 @@ input[type="date"].date-native {
     min-block-size: 3.25rem;
 }
 
+/*
+ * Between the list and a timer (main.js, routeChanged): the screens cross-fade and the timer's
+ * name travels between its row and the heading.
+ */
+html.route-moving::view-transition-old(root) {
+    animation-duration: 180ms;
+}
+
+html.route-moving::view-transition-new(root) {
+    animation-duration: 200ms;
+}
+
+::view-transition-group(timer-name) {
+    animation-duration: var(--motion-slide);
+    animation-timing-function: var(--ease-out);
+}
+
+/* The same words in two sizes: each drawn at the moving box's height, from its left edge, so
+   the letters grow instead of stretching. */
+::view-transition-old(timer-name),
+::view-transition-new(timer-name) {
+    inline-size: auto;
+    block-size: 100%;
+    animation-duration: var(--motion-slide);
+}
+
 /* Theme switch: a cross-fade of the whole page (View Transitions), or colour transitions as a fallback. */
 /* The old theme stays put; the new one shows through a growing, soft-edged circle centred on the
    theme button. The circle is a radial-gradient mask whose size and position are animated from
