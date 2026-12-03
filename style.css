@@ -524,14 +524,19 @@ button:disabled {
     padding: var(--segment-padding);
 }
 
+/* The marker slides by its left edge, not by transform. Safari runs a transform transition such
+   as translateX(calc(100% + gap)) on the GPU with the percentage resolved wrongly: the marker
+   shot past the chosen option, waited there and then jumped back. Left is laid out by the page
+   on every frame, which is cheap for one small box and lands exactly. */
 .segmented::before {
+    --segment-size: calc((100% - 2 * var(--segment-padding) - (var(--segment-count) - 1) * var(--segment-gap)) / var(--segment-count));
+
     position: absolute;
     z-index: -1;
     inset-block: var(--segment-padding);
-    inset-inline-start: var(--segment-padding);
-    inline-size: calc((100% - 2 * var(--segment-padding) - (var(--segment-count) - 1) * var(--segment-gap)) / var(--segment-count));
-    transform: translateX(calc(var(--segment-index, 0) * (100% + var(--segment-gap))));
-    transition: transform var(--motion-slide) var(--ease-spring);
+    left: calc(var(--segment-padding) + var(--segment-index, 0) * (var(--segment-size) + var(--segment-gap)));
+    inline-size: var(--segment-size);
+    transition: left var(--motion-slide) var(--ease-spring);
     pointer-events: none;
     content: "";
 }

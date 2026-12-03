@@ -235,7 +235,7 @@ test('motion follows form changes, list updates, dialogs and keyboard interactio
     await expect(page.locator('#create-options')).not.toHaveAttribute('data-resizing');
     const options = page.locator('#create-options');
     const selector = page.locator('.timer-type-selector');
-    const selection = () => selector.evaluate(element => getComputedStyle(element, '::before').transform);
+    const selection = () => selector.evaluate(element => getComputedStyle(element, '::before').left);
     const initialSelection = await selection();
     const expansion = await options.evaluate(element => {
         document.querySelector('#type-stopwatch').click();
