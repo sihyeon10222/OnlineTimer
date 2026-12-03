@@ -51,6 +51,58 @@ test.describe('mouse', () => {
         await expect(page.locator('#toggle-label')).toHaveText('일시정지');
     });
 
+    test('a mouse left still lets the page come back to rest, and the next move tilts it again', async ({ page }) => {
+        await page.goto(`/${pausedTimer()}`);
+        await expect(page.locator('.timer-clock')).toBeVisible();
+        await page.mouse.move(1270, 10, { steps: 4 });
+        await expect.poll(async () => (await tilt(page))[0]).toBeGreaterThan(0.9);
+        // Not moved again: it eases back by itself.
+        await expect.poll(() => tilt(page), { timeout: 6000 }).toEqual([0, 0]);
+        expect(await turn(page, '.timer-clock')).toBe(0);
+        await page.mouse.move(1260, 20, { steps: 2 });
+        await expect.poll(async () => (await tilt(page))[0]).toBeGreaterThan(0.9);
+    });
+
+    test('a theme change leaves the page running: the tilt and the digits carry on under the ink', async ({ page }) => {
+        await page.goto(`/${pausedTimer()}`);
+        await expect(page.locator('.timer-clock')).toBeVisible();
+        await page.locator('#toggle-btn').click(); // running: the hundredths change every frame
+        await expect(page.locator('#toggle-label')).toHaveText('일시정지');
+        const toggle = await page.locator('#theme-toggle').boundingBox();
+        await page.mouse.move(toggle.x + toggle.width / 2, toggle.y + toggle.height / 2, { steps: 4 });
+        await expect.poll(async () => (await tilt(page))[0]).toBeGreaterThan(0.8);
+        const hundredths = () => page.locator('.timer-ms').textContent();
+        await page.mouse.down();
+        await page.mouse.up();
+        // The ink is a pane over the live page, not a picture of it (no view transition).
+        await expect(page.locator('.theme-ink')).toHaveCount(1);
+        expect(await page.evaluate(() => document.getAnimations().some(animation => animation.effect?.pseudoElement?.includes('view-transition')))).toBe(false);
+        const before = await hundredths();
+        // The mouse crosses the window at once: the page turns with it straight away.
+        await page.mouse.move(40, 40, { steps: 2 });
+        await expect.poll(async () => (await tilt(page))[0], { timeout: 600 }).toBeLessThan(-0.5);
+        expect(await hundredths()).not.toBe(before);
+        // Then the real theme is in place and the pane is gone.
+        await expect(page.locator('body')).toHaveClass(/dark-mode/);
+        await expect(page.locator('.theme-ink')).toHaveCount(0);
+        await expect(page.locator('html')).not.toHaveClass(/theme-reveal|theme-swap/);
+        // A second press while the ink is still spreading counts the first as made.
+        await page.locator('#theme-toggle').click();
+        await page.locator('#theme-toggle').click();
+        await expect(page.locator('.theme-ink')).toHaveCount(1);
+        await expect(page.locator('.theme-ink')).toHaveCount(0);
+        await expect(page.locator('body')).toHaveClass(/dark-mode/);
+    });
+
+    test('the background breathes', async ({ page }) => {
+        await page.goto('/');
+        const breath = await page.evaluate(() => {
+            const animation = document.getAnimations().find(item => item.animationName === 'breathe');
+            return animation && { iterations: animation.effect.getTiming().iterations, state: animation.playState };
+        });
+        expect(breath).toEqual({ iterations: Infinity, state: 'running' });
+    });
+
     test('the create screen turns its digits too, and they still take input', async ({ page }) => {
         await page.goto('/');
         const before = await overflow(page);
@@ -107,5 +159,22 @@ test.describe('gyroscope', () => {
         // A sensor that reports nothing changes nothing.
         await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation')));
         expect((await tilt(page))[0]).toBeGreaterThan(0.5);
+    });
+
+    test('a phone held still in its new pose comes back to rest', async ({ page }) => {
+        await page.goto(`/${pausedTimer()}`);
+        await expect(page.locator('.timer-clock')).toBeVisible();
+        await hold(page, 50, 0);
+        for (let step = 1; step <= 15; step += 1) await hold(page, 50 + step, step);
+        await expect.poll(async () => (await tilt(page))[0]).toBeGreaterThan(0.5);
+        // The sensor keeps reporting the same pose (with a little jitter), as a real one does.
+        await page.evaluate(() => {
+            let count = 0;
+            const timer = setInterval(() => {
+                window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 65 + Math.sin(count) * .2, gamma: 15 + Math.cos(count) * .2 }));
+                if ((count += 1) > 400) clearInterval(timer);
+            }, 16);
+        });
+        await expect.poll(async () => Math.hypot(...await tilt(page)), { timeout: 8000 }).toBeLessThan(0.05);
     });
 });

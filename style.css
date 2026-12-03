@@ -23,7 +23,7 @@
     --shadow-menu: 0 12px 36px rgb(0 0 0 / .12), 0 2px 6px rgb(0 0 0 / .06);
     /* Depth: light falls from above, so raised things are a little lighter on top and cast a
        soft shadow below; glass panels let what is behind them show through, blurred. */
-    --bg-glow: radial-gradient(ellipse 120% 90% at 50% 30%, transparent 55%, rgb(0 0 0 / .045));
+    --bg-glow: radial-gradient(ellipse 120% 90% at 50% 30%, transparent 30%, rgb(0 0 0 / .17));
     /* Where the page is looked at from (−1…1, right and down positive); written by tilt.js. */
     --tilt-x: 0;
     --tilt-y: 0;
@@ -104,7 +104,7 @@ body.dark-mode {
     --focus: #ffffff;
     --backdrop: rgb(0 0 0 / .7);
     --shadow-menu: 0 12px 36px rgb(0 0 0 / .6);
-    --bg-glow: radial-gradient(ellipse 110% 85% at 50% 30%, rgb(255 255 255 / .075), transparent 62%);
+    --bg-glow: radial-gradient(ellipse 110% 85% at 50% 30%, rgb(255 255 255 / .2), transparent 66%);
     --primary-face: linear-gradient(#ffffff, #d9d9d9);
     --shadow-raised: 0 1px 1px rgb(0 0 0 / .5), 0 8px 20px -6px rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .12);
     --shadow-soft: 0 1px 2px rgb(0 0 0 / .5), inset 0 1px 0 rgb(255 255 255 / .07);
@@ -140,19 +140,27 @@ body {
  * (--float, below). The digits themselves stay plain: no sides, no shadows.
  */
 body {
-    --turn-y: calc(var(--tilt-x) * 7deg);
-    --turn-x: calc(var(--tilt-y) * -6deg);
+    --turn-y: calc(var(--tilt-x) * 13deg);
+    --turn-x: calc(var(--tilt-y) * -10deg);
 }
 
-/* The soft light behind the page: the furthest layer, so it drifts against the tilt. */
+/* The soft light behind the page: the furthest layer, so it drifts against the tilt. It
+   breathes: slowly out and in again, larger and much fainter at the top of each breath
+   (about seven breaths a minute, a resting pace). */
 body::before {
     position: fixed;
     z-index: -1;
-    inset: -2rem;
+    inset: -4rem;
     background: var(--bg-glow);
-    translate: calc(var(--tilt-x) * -1rem) calc(var(--tilt-y) * -1rem);
+    translate: calc(var(--tilt-x) * -2rem) calc(var(--tilt-y) * -2rem);
+    animation: breathe 4.4s ease-in-out infinite alternate;
     pointer-events: none;
     content: "";
+}
+
+@keyframes breathe {
+    from { opacity: 1; scale: 1; }
+    to { opacity: .12; scale: 1.3; }
 }
 
 /* Parallax: nearer things (positive --float) follow the tilt, further ones go against it.
@@ -162,13 +170,13 @@ body::before {
     translate: calc(var(--tilt-x) * var(--float, 0px)) calc(var(--tilt-y) * var(--float, 0px) * .7);
 }
 
-.timer-type-selector, .timer-heading { --float: -5px; }
-.create-mode-selector, .name-field, .timer-info { --float: 3px; }
-.presets, .timer-face .display-mode-container { --float: 6px; }
-.create-action, .timer-controls { --float: 9px; }
+.timer-type-selector, .timer-heading { --float: -9px; }
+.create-mode-selector, .name-field, .timer-info { --float: 6px; }
+.presets, .timer-face .display-mode-container { --float: 11px; }
+.create-action, .timer-controls { --float: 16px; }
 
 /* Fullscreen has no margin to move into. */
-#app:fullscreen .timer-controls { --float: 4px; }
+#app:fullscreen .timer-controls { --float: 7px; }
 
 h1, h2, h3, p, fieldset {
     margin: 0;
@@ -324,7 +332,11 @@ a {
     font-weight: 600;
 }
 
+/* The same size as the main button it stands beside: only the fill and the weight tell them apart. */
 .secondary-btn {
+    min-block-size: 3.25rem;
+    padding-inline: 1.75rem;
+    font-size: 1rem;
     background: var(--pane);
     -webkit-backdrop-filter: var(--pane-blur);
     backdrop-filter: var(--pane-blur);
@@ -1331,23 +1343,59 @@ input[type="date"].date-native {
     min-block-size: 3.25rem;
 }
 
-/* Theme switch: a cross-fade of the whole page (View Transitions), or colour transitions as a fallback. */
-/* The old theme stays put; the new one shows through a growing, soft-edged circle centred on the
-   theme button. The circle is a radial-gradient mask whose size and position are animated from
-   a zero-size circle at the button; with `both` fill it is in place on the very first frame and
-   holds until the transition ends, so neither theme ever flashes. */
-html.theme-reveal::view-transition-old(root),
-html.theme-reveal::view-transition-new(root) {
-    animation: none;
-    mix-blend-mode: normal;
+/*
+ * Between the list and a timer (main.js, routeChanged): the screens cross-fade and the timer's
+ * name travels between its row and the heading.
+ */
+html.route-moving::view-transition-old(root) {
+    animation-duration: 180ms;
 }
 
-html.theme-reveal::view-transition-new(root) {
+html.route-moving::view-transition-new(root) {
+    animation-duration: 200ms;
+}
+
+::view-transition-group(timer-name) {
+    animation-duration: var(--motion-slide);
+    animation-timing-function: var(--ease-out);
+}
+
+/* The same words in two sizes: each drawn at the moving box's height, from its left edge, so
+   the letters grow instead of stretching. */
+::view-transition-old(timer-name),
+::view-transition-new(timer-name) {
+    inline-size: auto;
+    block-size: 100%;
+    animation-duration: var(--motion-slide);
+}
+
+/* Theme switch: ink spreading from the theme button, or colour transitions as a fallback. */
+/* The ink is a pane over the whole page that inverts what is behind it and turns the hues back
+   (red stays red): on this black-and-white page that is the other theme, to within a few shades.
+   It shows through a growing, soft-edged circle centred on the theme button: a radial-gradient
+   mask whose size and position are animated from a zero-size circle at the button. The page
+   under it is the page itself, still running. When the circle covers everything, main.js puts
+   the real theme in place and removes the pane. All lengths are pixels (see the note on Safari
+   and mixed units in docs/DEVELOPMENT.md). */
+.theme-ink {
+    position: fixed;
+    z-index: 2147483646;
+    inset: 0;
+    -webkit-backdrop-filter: invert(1) hue-rotate(180deg);
+    backdrop-filter: invert(1) hue-rotate(180deg);
     -webkit-mask-image: radial-gradient(circle closest-side, #000 calc(100% - 48px), transparent);
     mask-image: radial-gradient(circle closest-side, #000 calc(100% - 48px), transparent);
     -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
     animation: theme-reveal 760ms cubic-bezier(.3, .7, .2, 1) both;
+    pointer-events: none;
+}
+
+html.theme-swap,
+html.theme-swap *,
+html.theme-swap *::before,
+html.theme-swap *::after {
+    transition: none !important;
 }
 
 @keyframes theme-reveal {
