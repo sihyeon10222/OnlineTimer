@@ -212,6 +212,29 @@
     min-inline-size: 0;
 }
 
+/* A window wide enough for both: the list stands to the right of the form instead of below it.
+   The form keeps the centre while there is room on both sides; as the window narrows the empty
+   left side gives way first, and under 68rem the list goes back below. */
+@media (min-width: 68rem) {
+    .landing {
+        grid-template-columns: minmax(0, 1fr) minmax(0, var(--page-width)) minmax(17rem, 1fr);
+        grid-template-rows: auto 1fr;
+        column-gap: clamp(2rem, 4vw, 4rem);
+    }
+
+    .create {
+        grid-column: 2;
+        inline-size: 100%;
+    }
+
+    .saved {
+        grid-column: 3;
+        justify-self: start;
+        align-self: start;
+        inline-size: min(100%, 22rem);
+    }
+}
+
 .saved h2 {
     font-size: 1rem;
     font-weight: 600;
