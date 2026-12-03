@@ -1365,23 +1365,33 @@ html.route-moving::view-transition-new(root) {
     animation-duration: var(--motion-slide);
 }
 
-/* Theme switch: a cross-fade of the whole page (View Transitions), or colour transitions as a fallback. */
-/* The old theme stays put; the new one shows through a growing, soft-edged circle centred on the
-   theme button. The circle is a radial-gradient mask whose size and position are animated from
-   a zero-size circle at the button; with `both` fill it is in place on the very first frame and
-   holds until the transition ends, so neither theme ever flashes. */
-html.theme-reveal::view-transition-old(root),
-html.theme-reveal::view-transition-new(root) {
-    animation: none;
-    mix-blend-mode: normal;
-}
-
-html.theme-reveal::view-transition-new(root) {
+/* Theme switch: ink spreading from the theme button, or colour transitions as a fallback. */
+/* The ink is a pane over the whole page that inverts what is behind it and turns the hues back
+   (red stays red): on this black-and-white page that is the other theme, to within a few shades.
+   It shows through a growing, soft-edged circle centred on the theme button: a radial-gradient
+   mask whose size and position are animated from a zero-size circle at the button. The page
+   under it is the page itself, still running. When the circle covers everything, main.js puts
+   the real theme in place and removes the pane. All lengths are pixels (see the note on Safari
+   and mixed units in docs/DEVELOPMENT.md). */
+.theme-ink {
+    position: fixed;
+    z-index: 2147483646;
+    inset: 0;
+    -webkit-backdrop-filter: invert(1) hue-rotate(180deg);
+    backdrop-filter: invert(1) hue-rotate(180deg);
     -webkit-mask-image: radial-gradient(circle closest-side, #000 calc(100% - 48px), transparent);
     mask-image: radial-gradient(circle closest-side, #000 calc(100% - 48px), transparent);
     -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
     animation: theme-reveal 760ms cubic-bezier(.3, .7, .2, 1) both;
+    pointer-events: none;
+}
+
+html.theme-swap,
+html.theme-swap *,
+html.theme-swap *::before,
+html.theme-swap *::after {
+    transition: none !important;
 }
 
 @keyframes theme-reveal {
