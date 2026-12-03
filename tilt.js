@@ -29,24 +29,34 @@ function write() {
 }
 
 // While the page is being cross-faded as two pictures (a theme change), the old picture cannot
-// move. Hold the tilt where it is until that is over, so the two pictures stay in register,
-// then carry on from there toward wherever the pointer or the hand has gone meanwhile.
-let holding = 0;
-export function holdTilt(until) {
-    holding += 1;
-    Promise.resolve(until).catch(() => {}).finally(() => {
-        holding -= 1;
-        if (!holding) aim(target.x, target.y, follow);
-    });
+// move, and it is still on screen until the new one has spread over it. A tilt that carried on
+// at full speed would part the two pictures; one stopped dead and started again reads as a
+// stutter. So the tilt slows almost to a stop for the first part of the change, while the old
+// picture is still there, and then picks its speed back up smoothly. It never quite stops.
+const SLOW = 0.06; // of normal speed, while both pictures show
+let slowed; // { from, until }: timestamps (performance.now) of the change under way
+
+export function easeTiltThrough(duration) {
+    const now = performance.now();
+    slowed = { from: now, until: now + duration };
+}
+
+function pace(time) {
+    if (!slowed) return 1;
+    const along = (time - slowed.from) / (slowed.until - slowed.from);
+    if (along >= 1) {
+        slowed = undefined;
+        return 1;
+    }
+    // Down to the slow pace within the first 6%, held until 45%, then back up by the end.
+    const smooth = u => u * u * (3 - 2 * u);
+    if (along < 0.06) return 1 - (1 - SLOW) * smooth(Math.max(0, along) / 0.06);
+    if (along < 0.45) return SLOW;
+    return SLOW + (1 - SLOW) * smooth((along - 0.45) / 0.55);
 }
 
 function step(time) {
-    if (holding) {
-        frame = undefined;
-        last = 0;
-        return;
-    }
-    const ease = last ? 1 - Math.exp(-Math.min(0.1, (time - last) / 1000) * follow) : 0;
+    const ease = last ? 1 - Math.exp(-Math.min(0.1, (time - last) / 1000) * follow * pace(time)) : 0;
     last = time;
     shown.x += (target.x - shown.x) * ease;
     shown.y += (target.y - shown.y) * ease;
@@ -62,7 +72,7 @@ function aim(x, y, speed = FOLLOW) {
     follow = speed;
     target.x = reducedMotion.matches ? 0 : clamp(x);
     target.y = reducedMotion.matches ? 0 : clamp(y);
-    if (frame === undefined && !holding && (Math.abs(target.x - shown.x) >= SETTLED || Math.abs(target.y - shown.y) >= SETTLED)) {
+    if (frame === undefined && (Math.abs(target.x - shown.x) >= SETTLED || Math.abs(target.y - shown.y) >= SETTLED)) {
         frame = requestAnimationFrame(step);
     }
 }

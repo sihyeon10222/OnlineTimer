@@ -3,7 +3,7 @@ import '@fontsource-variable/archivo/wdth.css';
 import('./fonts.js');
 import './time-input.js';
 import './calendar.js';
-import { holdTilt } from './tilt.js';
+import { easeTiltThrough } from './tilt.js';
 import './glass.js';
 import { cancelDialHint, scheduleDialHint } from './guide-hint.js';
 import { openGuide } from './guide.js';
@@ -1262,6 +1262,7 @@ function applyTheme(dark) {
 // Switching themes cross-fades the page; the first paint does not animate.
 let themeFade;
 let themeTransition;
+const THEME_REVEAL_MS = 760; // the theme-reveal animation in style.css
 function setTheme(theme, animate = false) {
     const dark = theme === 'dark';
     if (document.body.classList.contains('dark-mode') === dark) return applyTheme(dark);
@@ -1282,9 +1283,9 @@ function setTheme(theme, animate = false) {
         root.classList.add('theme-reveal');
         const transition = document.startViewTransition(() => applyTheme(dark));
         themeTransition = transition;
-        // The old theme is a still picture while the new one spreads over it: keep the page's
-        // tilt still as well, or the two would part and the digits would show double.
-        holdTilt(transition.finished);
+        // The old theme is a still picture while the new one spreads over it: the page's tilt
+        // slows right down for that moment, so the two do not part, and then carries on.
+        easeTiltThrough(THEME_REVEAL_MS);
         // A second click mid-way skips this one; only the latest may take the class away.
         transition.finished.finally(() => {
             if (themeTransition === transition) root.classList.remove('theme-reveal');
