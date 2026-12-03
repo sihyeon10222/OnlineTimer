@@ -332,6 +332,8 @@
 }
 
 .timer-list-name {
+    /* As wide as its words: this is the box that travels to the timer's heading. */
+    justify-self: start;
     font-weight: 500;
     line-height: 1.4;
 }

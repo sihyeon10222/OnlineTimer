@@ -355,11 +355,11 @@ function openRoute() {
     if (hash) cancelDialHint(); else scheduleDialHint();
     if (!hash) {
         if (document.fullscreenElement === el('app')) void document.exitFullscreen().catch(() => {});
-        renderLists(true);
+        renderLists(!routeMove);
         return;
     }
 
-    const current = { hash, timer: null, busy: false, online: false, role: 'view', onScreen: true };
+    const current = { hash, timer: null, busy: false, online: false, role: 'view', onScreen: true, nameHint: routeMove?.name };
     session = current;
     const code = parseShareHash(hash);
     const route = hash.startsWith('#/live/') ? parseLiveHash(hash) : null;
@@ -595,7 +595,8 @@ function render() {
     const current = session;
     const timer = current.timer;
     const reading = timer && (!current.isLive || current.clock) && timerReading(timer, nowFor(current));
-    setText(el('timer-name-display'), timer?.name || modeNames[timer?.mode] || '타이머');
+    // Until the timer has loaded, the name it had in the list it was opened from.
+    setText(el('timer-name-display'), timer ? timer.name || modeNames[timer.mode] || '타이머' : current.nameHint || '타이머');
     show('share-btn', Boolean(timer));
     setActionLabel('share-btn', 'share-label', '공유하기');
     // Only the creator (private key) sets the passcode; viewers trade it for control.
@@ -864,8 +865,8 @@ function listItem(timer, live, index) {
     label.textContent = live
         ? `${modeNames[timer.mode] || '타이머'} · ${owned ? '내가 만든 타이머' : '조작 권한'}`
         : '이 기기에서만 실행';
-    time.hidden = live;
-    if (!live) item.dataset.localId = timer.id;
+    if (live) item.dataset.liveId = parseLiveHash(timer.hash).roomId;
+    else item.dataset.localId = timer.id;
     if (stopwatch) item.querySelector('.saved-item-icon use').setAttribute('href', '#icon-stopwatch');
     remove.setAttribute('aria-describedby', name.id);
 
@@ -950,6 +951,35 @@ function animateSavedRows(section, rows, previous) {
     }
 }
 
+// Progress in the list for timers kept on the server: the state each was last seen in, counted on
+// from this device's clock (plus the server offset measured then). It starts from the offline
+// copy, and is asked for afresh when the list is shown and about once a minute while it stays
+// open. A plain question each time, not a subscription per row.
+const listStates = new Map(); // roomId → { timer, offset } or { missing: true }
+const LIST_REFRESH_LIMIT = 20;
+let listRefreshedAt = -Infinity;
+
+async function refreshListStates(minimumGap) {
+    if (document.hidden || performance.now() - listRefreshedAt < minimumGap) return;
+    const ids = [...el('timer-list-container').querySelectorAll('[data-live-id]')]
+        .slice(0, LIST_REFRESH_LIMIT).map(item => item.dataset.liveId);
+    if (!ids.length) return;
+    listRefreshedAt = performance.now();
+    try {
+        const [clock, ...timers] = await Promise.all([
+            measureServerClock(),
+            ...ids.map(id => getLiveTimer(id).catch(() => undefined))
+        ]);
+        const offset = Math.round(clock.epoch + performance.now() - clock.at - Date.now());
+        timers.forEach((timer, index) => {
+            if (timer === undefined) return; // this one could not be asked: keep what is shown
+            listStates.set(ids[index], timer ? { timer, offset } : { missing: true });
+            if (timer) writeCache(CACHE_KEY, ids[index], { timer, offset });
+        });
+        listUpdatedAt = -1;
+    } catch { /* No server: the list keeps counting from the last state it knew. */ }
+}
+
 let listUpdatedAt = -1;
 function renderLists(animate = false) {
     const list = el('timer-list-container');
@@ -968,6 +998,15 @@ function renderLists(animate = false) {
         ...live.map((item, index) => listItem(item, true, index)),
         ...local.map((item, index) => listItem(item, false, live.length + index))
     );
+    // The offline copy is at least as recent as what the list knew (an open timer keeps it current).
+    const cached = cacheEntries(CACHE_KEY);
+    for (const item of live) {
+        const { roomId } = parseLiveHash(item.hash);
+        const entry = cached[roomId];
+        if (entry?.timer && typeof entry.timer.revision === 'number') {
+            listStates.set(roomId, { timer: entry.timer, offset: Number(entry.offset) || 0 });
+        }
+    }
     const hasTimers = Boolean(live.length + local.length);
     show('timer-list-container', hasTimers);
     show('timer-list-empty', !hasTimers);
@@ -980,6 +1019,13 @@ function renderLists(animate = false) {
         }
         animateSavedRows(el('timer-list-section'), list.children, previous);
     }
+    void refreshListStates(15000);
+}
+
+function showListProgress(item, timer, now) {
+    const reading = timerReading(timer, now);
+    item.classList.toggle('finished', reading.status === 'finished');
+    setText(item.querySelector('.timer-list-time'), `${wholeTime(Math.floor(reading.valueMs / 1000))} · ${statusNames[reading.status]}`);
 }
 
 function updateList() {
@@ -989,11 +1035,14 @@ function updateList() {
     listUpdatedAt = timestamp;
     for (const item of el('timer-list-container').querySelectorAll('[data-local-id]')) {
         const timer = normalizeLegacy(read(`timer_state_${item.dataset.localId}`), now);
-        if (!timer) continue;
-        const reading = timerReading(timer, now);
-        item.classList.toggle('finished', reading.status === 'finished');
-        setText(item.querySelector('.timer-list-time'), `${wholeTime(Math.floor(reading.valueMs / 1000))} · ${statusNames[reading.status]}`);
+        if (timer) showListProgress(item, timer, now);
     }
+    for (const item of el('timer-list-container').querySelectorAll('[data-live-id]')) {
+        const state = listStates.get(item.dataset.liveId);
+        if (state?.timer) showListProgress(item, state.timer, now + state.offset);
+        else if (state?.missing) setText(item.querySelector('.timer-list-time'), '서버에서 찾을 수 없음');
+    }
+    void refreshListStates(60000);
 }
 
 function updateAlarmButton() {
@@ -1649,12 +1698,73 @@ colors.addEventListener('change', () => {
     forgetTheme();
     setTheme(systemTheme(), true);
 });
-function routeChanged() {
-    if (currentRoute() === lastRoute) return; // hashchange and popstate can both report one move
+function showRoute() {
     openRoute();
     window.scrollTo(0, 0);
     if (document.fullscreenElement === el('app')) el('app').scrollTop = 0;
     el(currentRoute() ? 'timer-name-display' : 'create-title').focus({ preventScroll: true });
+}
+
+// Between the list and a timer, the screens cross-fade and the timer's name travels: from its
+// row in the list to the heading, growing on the way, and back again on leaving (View
+// Transitions; without them, or with reduced motion, the screen simply changes).
+// `routeMove` is set while such a move is being drawn: { name } is the name to show in the
+// heading before the timer itself has loaded.
+const MOVING_NAME = 'timer-name';
+let routeMove = null;
+let routeTransition;
+let movingName = null; // the element holding the travelling name on the new screen
+
+function savedNameFor(key) {
+    if (el('saved-panel').inert) return null;
+    const row = [...el('timer-list-container').children].find(item => item.dataset.key === key);
+    return row?.querySelector('.timer-list-name') ?? null;
+}
+
+function routeChanged() {
+    const route = currentRoute();
+    if (route === lastRoute) return; // hashchange and popstate can both report one move
+    const entering = !lastRoute && route;
+    const leaving = lastRoute && !route;
+    if (!document.startViewTransition || reducedMotion.matches || !(entering || leaving)
+        || document.documentElement.classList.contains('theme-reveal') || document.fullscreenElement) {
+        showRoute();
+        return;
+    }
+    // A move still being drawn gives way to this one, and gives its name back first.
+    routeTransition?.skipTransition();
+    if (movingName) movingName.style.viewTransitionName = '';
+    movingName = null;
+    const heading = el('timer-name-display');
+    // The row this move starts from or ends at: by its link when entering, by the open timer when leaving.
+    const link = entering && [...el('timer-list-container').querySelectorAll('.timer-list-info')]
+        .find(item => item.getAttribute('href') === route);
+    const key = leaving && session && (session.isLive ? session.roomId && `live:${session.roomId}` : session.legacyId && `local:${session.legacyId}`);
+    const from = entering ? link && savedNameFor(link.parentElement.dataset.key) : heading;
+    if (from) from.style.viewTransitionName = MOVING_NAME;
+    const root = document.documentElement;
+    const transition = document.startViewTransition(() => {
+        if (from) from.style.viewTransitionName = '';
+        routeMove = { name: entering && from ? from.textContent : undefined };
+        root.classList.add('route-moving');
+        try {
+            showRoute();
+        } finally {
+            routeMove = null;
+        }
+        const to = entering ? from && heading : key ? savedNameFor(key) : null;
+        if (to) to.style.viewTransitionName = MOVING_NAME;
+        movingName = to;
+    });
+    routeTransition = transition;
+    transition.finished.catch(() => {}).finally(() => {
+        if (routeTransition !== transition) return;
+        routeTransition = undefined;
+        if (movingName) movingName.style.viewTransitionName = '';
+        movingName = null;
+        root.classList.remove('route-moving');
+    });
+    transition.ready.catch(() => {}); // skipped (a second move, a hidden tab): nothing to report
 }
 window.addEventListener('hashchange', routeChanged);
 window.addEventListener('popstate', routeChanged);
