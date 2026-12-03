@@ -524,20 +524,36 @@ button:disabled {
     padding: var(--segment-padding);
 }
 
+/* Which option the marker is under: a plain number, so the number itself can be animated.
+ *
+ * The marker's place is "its own width plus the gap, times this number": pixels and a percentage
+ * in one value. Safari, at any page zoom other than 100%, animates between such values wrongly
+ * (the percentage is scaled by the zoom a second time), whether the value is a transform or a
+ * left edge: the marker shot past the chosen option, waited there and jumped back when the
+ * transition ended. So the transition runs on the number, and the place is worked out from it
+ * afresh on every frame, which every browser gets right. Never animate between values that mix
+ * pixels and percentages.
+ */
+@property --segment-index {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
 .segmented::before {
     position: absolute;
     z-index: -1;
     inset-block: var(--segment-padding);
     inset-inline-start: var(--segment-padding);
     inline-size: calc((100% - 2 * var(--segment-padding) - (var(--segment-count) - 1) * var(--segment-gap)) / var(--segment-count));
-    transform: translateX(calc(var(--segment-index, 0) * (100% + var(--segment-gap))));
-    transition: transform var(--motion-slide) var(--ease-spring);
+    transform: translateX(calc(var(--segment-index) * (100% + var(--segment-gap))));
+    transition: --segment-index var(--motion-slide) var(--ease-spring);
     pointer-events: none;
     content: "";
 }
 
-.segmented:has(> :nth-child(2)[aria-pressed="true"]) { --segment-index: 1; }
-.segmented:has(> :nth-child(3)[aria-pressed="true"]) { --segment-index: 2; }
+.segmented:has(> :nth-child(2)[aria-pressed="true"])::before { --segment-index: 1; }
+.segmented:has(> :nth-child(3)[aria-pressed="true"])::before { --segment-index: 2; }
 
 .segmented button {
     padding-inline: clamp(.375rem, 1.5vw, .875rem);
