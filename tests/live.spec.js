@@ -31,6 +31,7 @@ async function copiedShortLink(page, button, original) {
     await page.bringToFront();
     await page.evaluate(() => navigator.clipboard.writeText(''));
     await page.locator(button).click();
+    await page.locator('#share-link-btn').click();
     await skipPinSuggestion(page);
     const read = () => page.evaluate(() => navigator.clipboard.readText());
     // Short links are paths so link previews can identify the timer.
@@ -343,6 +344,7 @@ test('sharing a timer kept on this device moves it to the server first', async (
     await page.keyboard.press('Escape');
     await page.evaluate(() => navigator.clipboard.writeText(''));
     await page.locator('#share-btn').click();
+    await page.locator('#share-link-btn').click();
     await skipPinSuggestion(page);
     await expect(liveStatus(page)).toHaveText('실시간 연결됨');
     await expect(label(page)).toContainText('일시정지');
@@ -426,6 +428,7 @@ test('sharing suggests a passcode once, and editing renames the timer everywhere
         // No passcode: sharing asks first; setting one goes straight on to the link.
         await creator.evaluate(() => navigator.clipboard.writeText(''));
         await creator.locator('#share-btn').click();
+        await creator.locator('#share-link-btn').click();
         await expect(creator.locator('#share-pin-dialog')).toBeVisible();
         await creator.locator('#share-set-pin').click();
         await expect(creator.locator('#pin-dialog')).toBeVisible();
@@ -436,6 +439,7 @@ test('sharing suggests a passcode once, and editing renames the timer everywhere
         // With a passcode set there is nothing to suggest.
         await creator.evaluate(() => navigator.clipboard.writeText(''));
         await creator.locator('#share-btn').click();
+        await creator.locator('#share-link-btn').click();
         await expect(creator.locator('#share-pin-dialog')).toBeHidden();
         await expect.poll(() => creator.evaluate(() => navigator.clipboard.readText())).toBe(viewUrl);
 

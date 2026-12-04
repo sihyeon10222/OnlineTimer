@@ -191,6 +191,10 @@ for (const [width, height] of viewports) {
 
             await page.keyboard.press('Escape');
             await activateWithKeyboard(page, '#share-btn');
+            // Two choices: the link, or a picture of the timer.
+            await expect(page.locator('#share-menu')).toBeVisible();
+            await expectLayout(page, 'share choices', '#share-menu');
+            await activateWithKeyboard(page, '#share-link-btn');
             // No passcode yet: sharing first suggests one.
             await expect(page.locator('#share-pin-dialog')).toBeVisible();
             await expectDialogFits(page, '#share-pin-dialog');
