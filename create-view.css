@@ -356,8 +356,21 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: .25rem;
-    border-block-start: 1px solid var(--line);
-    background: var(--bg);
+    /* Words only, straight on the page: no fill and no rules, so the light behind the page
+       passes under the list as it does under everything else. */
+}
+
+/* Timers someone else made, opened on this device: a second list under the saved ones. */
+.viewed {
+    display: grid;
+    gap: .25rem;
+    margin-block-start: 1.25rem;
+}
+
+.viewed h2 {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-size);
 }
 
 .timer-list-item[aria-hidden="true"] {

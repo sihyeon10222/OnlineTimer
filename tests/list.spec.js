@@ -86,6 +86,51 @@ test.describe('saved list', () => {
         await expect(page.locator('#timer-name-display')).toHaveText('주간 회의');
     });
 
+    test('timers someone else made, opened here, have their own list under the saved ones', async ({ page }) => {
+        await seed(page);
+        await expect(page.locator('#viewed-section')).toBeHidden(); // nothing opened yet
+        await page.evaluate(() => {
+            const other = 'c'.repeat(32);
+            const now = Date.now();
+            localStorage.setItem('viewedTimers', JSON.stringify([
+                { id: other, name: '발표 리허설', mode: 'duration', hash: `#/live/${other}` },
+                // One this device controls belongs to the saved list only.
+                { id: 'a'.repeat(32), name: '주간 회의', mode: 'duration', hash: `#/live/${'a'.repeat(32)}` },
+                { id: 'not-a-room', name: '깨진 항목', hash: '#nowhere' }
+            ]));
+            const cache = JSON.parse(localStorage.getItem('liveCache'));
+            cache[other] = {
+                timer: {
+                    roomId: other, revision: 1, name: '발표 리허설', mode: 'duration', durationMs: 600_000, targetAt: 0,
+                    phase: 'paused', valueMs: 300_000, anchorAt: 0, startedAt: now - 300_000
+                },
+                offset: 0,
+                savedAt: now
+            };
+            localStorage.setItem('liveCache', JSON.stringify(cache));
+        });
+        await page.reload();
+        await expect(page.locator('#timer-list-container .timer-list-item')).toHaveCount(2);
+        const viewed = page.locator('#viewed-list-container .timer-list-item');
+        await expect(viewed).toHaveCount(1);
+        await expect(page.locator('#viewed-title')).toHaveText('열어 본 타이머');
+        await expect(viewed.locator('.timer-list-name')).toHaveText('발표 리허설');
+        await expect(viewed.locator('.timer-list-type')).toHaveText('타이머 · 다른 사람이 만든 타이머');
+        await expect(viewed.locator('.timer-list-time')).toHaveText('00:05:00 · 일시정지');
+        // The rows are words on the page: no fill of their own.
+        expect(await viewed.evaluate(row => getComputedStyle(row).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+        // Opening it shows its name at once, and it comes off the list in two presses.
+        await viewed.locator('.timer-list-info').click();
+        await expect(page.locator('#timer-name-display')).toHaveText('발표 리허설');
+        await page.locator('#back-to-home').click();
+        const remove = page.locator('#viewed-list-container .timer-list-btn');
+        await remove.click();
+        await remove.click();
+        await expect(page.locator('#viewed-section')).toBeHidden();
+        expect(await page.evaluate(() => JSON.parse(localStorage.getItem('viewedTimers')).some(item => item.name === '발표 리허설'))).toBe(false);
+        await expect(page.locator('#timer-list-container .timer-list-item')).toHaveCount(2);
+    });
+
     test('with reduced motion the screen simply changes', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await seed(page);

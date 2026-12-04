@@ -481,6 +481,7 @@ function acceptSnapshot(current, timer) {
     current.timer = timer;
     if (timer) current.fromCache = false;
     syncSavedName(current);
+    rememberViewed(current);
     cacheTimer(current);
     render();
 }
@@ -841,7 +842,35 @@ function syncSavedName(current) {
 
 function saveLiveBookmark(timer) {
     const list = getList('liveTimers').filter(item => item.id !== timer.id);
+    // It is this device's own now: no longer just one that was opened.
+    const viewed = getList(VIEWED_KEY);
+    if (viewed.some(item => item.id === timer.id)) write(VIEWED_KEY, viewed.filter(item => item.id !== timer.id));
     return write('liveTimers', [timer, ...list]);
+}
+
+// Timers made by someone else that were opened on this device: kept (the most recent 30) so
+// they can be found again, in their own list under the saved ones. Each is remembered by the
+// link it was opened with. One this device has control of lives in the saved list instead.
+const VIEWED_KEY = 'viewedTimers';
+const VIEWED_LIMIT = 30;
+
+function viewedTimers() {
+    const own = new Set(getList('liveTimers').map(item => item.id));
+    return getList(VIEWED_KEY).filter(item => /^[0-9a-f]{32}$/.test(item.id) && !own.has(item.id)
+        && typeof item.hash === 'string' && (parseShareHash(item.hash) || parseLiveHash(item.hash)));
+}
+
+function rememberViewed(current) {
+    const timer = current.timer;
+    if (!current.isLive || !current.roomId || !timer) return;
+    if (getList('liveTimers').some(item => item.id === current.roomId)) return;
+    const hash = current.viewShare ? shareHash(current.viewShare) : current.hash;
+    if (!parseShareHash(hash) && !parseLiveHash(hash)) return;
+    const list = getList(VIEWED_KEY);
+    const entry = { id: current.roomId, hash, name: timer.name ?? '', mode: timer.mode };
+    const first = list[0];
+    if (first && first.id === entry.id && first.hash === entry.hash && first.name === entry.name && first.mode === entry.mode) return;
+    write(VIEWED_KEY, [entry, ...list.filter(item => item.id !== entry.id)].slice(0, VIEWED_LIMIT));
 }
 
 function setRemovalConfirmation(button, confirming) {
@@ -849,7 +878,10 @@ function setRemovalConfirmation(button, confirming) {
     button.setAttribute('aria-label', confirming ? '삭제 확인' : '목록에서 삭제');
 }
 
-function listItem(timer, live, index) {
+// kind: 'live' (a server timer this device made or controls), 'local' (kept on this device
+// only) or 'viewed' (someone else's, opened here).
+function listItem(timer, kind, index) {
+    const live = kind !== 'local';
     const item = el('timer-list-item-template').content.firstElementChild.cloneNode(true);
     const link = item.querySelector('.timer-list-info');
     const name = item.querySelector('.timer-list-name');
@@ -861,11 +893,11 @@ function listItem(timer, live, index) {
     link.href = live ? timer.hash : `#/${timer.id}`;
     name.id = `saved-timer-name-${index}`;
     name.textContent = timer.name || modeNames[timer.mode] || (stopwatch ? '스톱워치' : '타이머');
-    const owned = live && ACCESS_KEY.test(parseLiveHash(timer.hash ?? '')?.key ?? '');
-    label.textContent = live
-        ? `${modeNames[timer.mode] || '타이머'} · ${owned ? '내가 만든 타이머' : '조작 권한'}`
-        : '이 기기에서만 실행';
-    if (live) item.dataset.liveId = parseLiveHash(timer.hash).roomId;
+    const owned = kind === 'live' && ACCESS_KEY.test(parseLiveHash(timer.hash ?? '')?.key ?? '');
+    label.textContent = kind === 'viewed' ? `${modeNames[timer.mode] || '타이머'} · 다른 사람이 만든 타이머`
+        : live ? `${modeNames[timer.mode] || '타이머'} · ${owned ? '내가 만든 타이머' : '조작 권한'}`
+            : '이 기기에서만 실행';
+    if (live) item.dataset.liveId = timer.id;
     else item.dataset.localId = timer.id;
     if (stopwatch) item.querySelector('.saved-item-icon use').setAttribute('href', '#icon-stopwatch');
     remove.setAttribute('aria-describedby', name.id);
@@ -886,13 +918,15 @@ function listItem(timer, live, index) {
             remove.focus({ preventScroll: true });
             return;
         }
-        void removeSaved(timer, live, owned, remove, index);
+        void removeSaved(timer, kind, owned, remove);
     });
     return item;
 }
 
 // Deleting a timer you created removes it from the server too; anything else only leaves this list.
-async function removeSaved(timer, live, owned, remove, index) {
+async function removeSaved(timer, kind, owned, remove) {
+    const container = remove.closest('.timer-list-container');
+    const index = [...container.children].indexOf(remove.closest('.timer-list-item'));
     if (owned) {
         remove.disabled = true;
         try {
@@ -906,13 +940,13 @@ async function removeSaved(timer, live, owned, remove, index) {
             return;
         }
     }
-    const key = live ? 'liveTimers' : 'timerList';
+    const key = { live: 'liveTimers', local: 'timerList', viewed: VIEWED_KEY }[kind];
     if (!write(key, getList(key).filter(entry => entry.id !== timer.id))) return;
-    if (!live) {
+    if (kind === 'local') {
         try { localStorage.removeItem(`timer_state_${timer.id}`); } catch { /* The list entry is already removed. */ }
     }
     renderLists(true);
-    const rows = el('timer-list-container').children;
+    const rows = container.children;
     const next = rows[Math.min(index, rows.length - 1)]?.querySelector('.timer-list-info');
     (next ?? el('saved-title')).focus();
 }
@@ -961,7 +995,7 @@ let listRefreshedAt = -Infinity;
 
 async function refreshListStates(minimumGap) {
     if (document.hidden || performance.now() - listRefreshedAt < minimumGap) return;
-    const ids = [...el('timer-list-container').querySelectorAll('[data-live-id]')]
+    const ids = [...el('timer-list-section').querySelectorAll('[data-live-id]')]
         .slice(0, LIST_REFRESH_LIMIT).map(item => item.dataset.liveId);
     if (!ids.length) return;
     listRefreshedAt = performance.now();
@@ -994,14 +1028,18 @@ function renderLists(animate = false) {
     }
     const live = getList('liveTimers').filter(item => typeof item.hash === 'string' && item.hash.startsWith('#/live/') && parseLiveHash(item.hash));
     const local = getList('timerList').filter(item => /^[a-zA-Z0-9_-]{1,80}$/.test(item.id));
+    const viewed = viewedTimers();
     list.replaceChildren(
-        ...live.map((item, index) => listItem(item, true, index)),
-        ...local.map((item, index) => listItem(item, false, live.length + index))
+        ...live.map((item, index) => listItem({ ...item, id: parseLiveHash(item.hash).roomId }, 'live', index)),
+        ...local.map((item, index) => listItem(item, 'local', live.length + index))
     );
+    el('viewed-list-container').replaceChildren(
+        ...viewed.map((item, index) => listItem(item, 'viewed', live.length + local.length + index))
+    );
+    show('viewed-section', Boolean(viewed.length));
     // The offline copy is at least as recent as what the list knew (an open timer keeps it current).
     const cached = cacheEntries(CACHE_KEY);
-    for (const item of live) {
-        const { roomId } = parseLiveHash(item.hash);
+    for (const roomId of [...live.map(item => parseLiveHash(item.hash).roomId), ...viewed.map(item => item.id)]) {
         const entry = cached[roomId];
         if (entry?.timer && typeof entry.timer.revision === 'number') {
             listStates.set(roomId, { timer: entry.timer, offset: Number(entry.offset) || 0 });
@@ -1033,11 +1071,11 @@ function updateList() {
     const timestamp = Math.floor(now / 1000);
     if (timestamp === listUpdatedAt) return;
     listUpdatedAt = timestamp;
-    for (const item of el('timer-list-container').querySelectorAll('[data-local-id]')) {
+    for (const item of el('timer-list-section').querySelectorAll('[data-local-id]')) {
         const timer = normalizeLegacy(read(`timer_state_${item.dataset.localId}`), now);
         if (timer) showListProgress(item, timer, now);
     }
-    for (const item of el('timer-list-container').querySelectorAll('[data-live-id]')) {
+    for (const item of el('timer-list-section').querySelectorAll('[data-live-id]')) {
         const state = listStates.get(item.dataset.liveId);
         if (state?.timer) showListProgress(item, state.timer, now + state.offset);
         else if (state?.missing) setText(item.querySelector('.timer-list-time'), '서버에서 찾을 수 없음');
@@ -1393,7 +1431,7 @@ el('create-form').onsubmit = event => {
     }
 };
 el('landing-view').addEventListener('pointerdown', event => {
-    const pending = el('timer-list-container').querySelector('.confirming');
+    const pending = el('timer-list-section').querySelector('.confirming');
     if (pending && !pending.contains(event.target)) setRemovalConfirmation(pending, false);
 });
 el('saved-toggle').onclick = event => {
@@ -1745,9 +1783,8 @@ let routeTransition;
 let movingName = null; // the element holding the travelling name on the new screen
 
 function savedNameFor(key) {
-    if (el('saved-panel').inert) return null;
-    const row = [...el('timer-list-container').children].find(item => item.dataset.key === key);
-    return row?.querySelector('.timer-list-name') ?? null;
+    const row = [...el('timer-list-section').querySelectorAll('.timer-list-item')].find(item => item.dataset.key === key);
+    return row && !row.closest('[inert]') ? row.querySelector('.timer-list-name') : null;
 }
 
 function routeChanged() {
@@ -1770,7 +1807,7 @@ function routeChanged() {
     movingName = null;
     const heading = el('timer-name-display');
     // The row this move starts from or ends at: by its link when entering, by the open timer when leaving.
-    const link = entering && [...el('timer-list-container').querySelectorAll('.timer-list-info')]
+    const link = entering && [...el('timer-list-section').querySelectorAll('.timer-list-info')]
         .find(item => item.getAttribute('href') === route);
     const key = leaving && session && (session.isLive ? session.roomId && `live:${session.roomId}` : session.legacyId && `local:${session.legacyId}`);
     const from = entering ? link && savedNameFor(link.parentElement.dataset.key) : heading;

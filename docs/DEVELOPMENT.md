@@ -206,6 +206,7 @@ Convex 쪽 한도(`convex/rateLimit.js`의 `LIMITS`)는 전역 또는 타이머 
   | --- | --- | --- |
   | `localStorage` | `liveTimers` | 서버 타이머 목록(접근 키나 조작 코드 포함) |
   | `localStorage` | `timerList` | 이 기기에만 있는 타이머 목록 |
+  | `localStorage` | `viewedTimers` | 다른 사람이 만든 서버 타이머 중 이 기기에서 열어 본 것(최근 30개, 연 링크로 기억). 홈의 "열어 본 타이머" 목록 |
   | `localStorage` | `guide.dial` | 힌트 표시 횟수와 학습 여부 |
   | `localStorage` | `createBlockedUntil` | 새 타이머를 다시 만들 수 있는 시각 |
   | `sessionStorage` | `theme` | 탭 단위 테마 선택 |
