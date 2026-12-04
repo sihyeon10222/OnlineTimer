@@ -8,6 +8,7 @@ import './glass.js';
 import { cancelDialHint, scheduleDialHint } from './guide-hint.js';
 import { openGuide } from './guide.js';
 import { setReels } from './reels.js';
+import { timerImage } from './timer-image.js';
 import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, MAX_NAME, isCountdown, isDateTime, randomHex, timerReading, transitionTimer } from './timer-model.js';
 import { decodeSnapshot, encodeSnapshot, normalizeLegacy, settingsFromLegacy, toLegacy } from './legacy.js';
 import {
@@ -1284,6 +1285,67 @@ async function copyLink() {
     }
 }
 
+// What the clock shows right now, as pieces for the picture (timer-image.js): digits, the
+// small hundredths, unit words, and the gaps between parts.
+function clockPieces() {
+    const pieces = [];
+    for (const part of el('timer-display').querySelectorAll('.timer-clock-part')) {
+        if (pieces.length) pieces.push({ kind: 'gap' });
+        for (const node of part.children) {
+            const kind = node.classList.contains('timer-unit') ? 'unit' : node.classList.contains('timer-ms') ? 'fraction' : 'digits';
+            pieces.push({ kind, text: kind === 'fraction' ? `.${node.textContent}` : node.textContent });
+        }
+    }
+    return pieces;
+}
+
+// Copies a picture of the timer as it stands to the clipboard (not a file: it is pasted
+// straight into a chat or a document).
+async function copyScreenshot() {
+    const current = session;
+    const feedback = el('timer-feedback');
+    if (!current?.timer || current.copyingImage) return;
+    if (!navigator.clipboard?.write || !window.ClipboardItem) {
+        setText(feedback, '이 브라우저에서는 이미지를 클립보드에 복사할 수 없습니다.');
+        return;
+    }
+    current.copyingImage = true;
+    try {
+        const page = getComputedStyle(document.body);
+        const dark = document.body.classList.contains('dark-mode');
+        const tone = dark ? '255 255 255' : '0 0 0';
+        const info = el('timer-info');
+        const image = timerImage({
+            name: el('timer-name-display').textContent,
+            meta: el('timer-type-label').textContent,
+            pieces: clockPieces(),
+            info: info.classList.contains('hidden') ? '' : info.textContent,
+            site: window.location.host,
+            colors: {
+                bg: page.getPropertyValue('--bg').trim(),
+                text: page.getPropertyValue('--text').trim(),
+                muted: page.getPropertyValue('--muted').trim(),
+                faint: page.getPropertyValue('--faint').trim(),
+                digits: getComputedStyle(el('timer-display')).color,
+                glow: `rgb(${tone} / ${dark ? 0.2 : 0.15})`,
+                glowMid: `rgb(${tone} / ${dark ? 0.075 : 0.065})`,
+                glowEdge: `rgb(${tone} / 0)`
+            },
+            fonts: { ui: page.fontFamily, digits: page.getPropertyValue('--font-digits').trim() }
+        });
+        // The promise goes to the clipboard during the click itself (Safari allows nothing later).
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
+        if (session !== current) return;
+        setText(feedback, '');
+        showToast('스크린샷을 복사했습니다');
+        markShared();
+    } catch {
+        if (session === current) setText(feedback, '스크린샷을 복사하지 못했습니다. 브라우저의 클립보드 권한을 확인하세요.');
+    } finally {
+        current.copyingImage = false;
+    }
+}
+
 function setDisplayMode(mode) {
     displayMode = mode;
     for (const value of displayModes) {
@@ -1505,7 +1567,8 @@ function canSetPin(current) {
 }
 
 let shareAfterPin = false;
-el('share-btn').onclick = () => {
+el('share-shot-btn').onclick = () => void copyScreenshot();
+el('share-link-btn').onclick = () => {
     const current = session;
     if (!canSetPin(current) || current.pinSuggested) return shareTimer();
     current.pinSuggested = true;
@@ -1891,6 +1954,9 @@ document.addEventListener('keydown', event => {
 // Unit switches keep the menu open to show the change; every other action closes it.
 el('timer-menu').addEventListener('click', event => {
     if (event.target.closest('.menu-item')) el('timer-menu').hidePopover();
+});
+el('share-menu').addEventListener('click', event => {
+    if (event.target.closest('.menu-item')) el('share-menu').hidePopover();
 });
 el('timer-display').addEventListener('animationend', event => {
     if (event.animationName === 'clock-ready') el('timer-display').classList.remove('loaded');
