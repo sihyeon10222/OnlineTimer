@@ -108,7 +108,12 @@ document.addEventListener('keydown', event => {
     step(event.target, event.key === 'ArrowUp' ? 1 : -1);
 });
 
-// Wheel: scrolling up raises the value.
+// Wheel: scrolling up raises the value, one step per notch of a mouse wheel.
+//
+// A notch arrives as one event whose size depends on the browser, the system and how fast the
+// wheel turns (40 to 120 pixels and more). Cutting that into fixed-size steps gave one step for
+// some notches and two for others. So an event of at least a step's size is one notch, one step;
+// smaller events (a trackpad's smooth stream) add up, and every full step's worth moves one.
 let wheelInput;
 let wheelTotal = 0;
 let wheelReset;
@@ -116,13 +121,20 @@ document.addEventListener('wheel', event => {
     const input = event.target.closest?.(FIELD);
     if (!input || input.disabled) return;
     event.preventDefault();
-    if (wheelInput !== input) wheelTotal = 0;
+    const delta = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * WHEEL_STEP;
+    // Another field, or the other way: start counting afresh.
+    if (wheelInput !== input || Math.sign(delta) !== Math.sign(wheelTotal)) wheelTotal = 0;
     wheelInput = input;
-    wheelTotal += event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * WHEEL_STEP;
-    while (Math.abs(wheelTotal) >= WHEEL_STEP) {
-        const direction = wheelTotal < 0 ? 1 : -1;
-        step(input, direction);
-        wheelTotal += direction * WHEEL_STEP;
+    if (Math.abs(delta) >= WHEEL_STEP) {
+        wheelTotal = 0;
+        step(input, delta < 0 ? 1 : -1);
+    } else if (delta) {
+        wheelTotal += delta;
+        if (Math.abs(wheelTotal) >= WHEEL_STEP) {
+            const direction = wheelTotal < 0 ? 1 : -1;
+            step(input, direction);
+            wheelTotal += direction * WHEEL_STEP;
+        }
     }
     clearTimeout(wheelReset);
     wheelReset = setTimeout(() => { wheelTotal = 0; }, 180);
