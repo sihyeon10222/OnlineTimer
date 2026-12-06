@@ -53,19 +53,9 @@ export async function timerImage({ name, meta, pieces, info, site, colors, fonts
     canvas.height = HEIGHT;
     const context = canvas.getContext('2d');
 
-    // The page and the soft light behind the content.
+    // The page: one plain colour, as on screen.
     context.fillStyle = colors.bg;
     context.fillRect(0, 0, WIDTH, HEIGHT);
-    const glow = context.createRadialGradient(0, 0, 0, 0, 0, 1);
-    glow.addColorStop(0, colors.glow);
-    glow.addColorStop(0.5, colors.glowMid);
-    glow.addColorStop(1, colors.glowEdge);
-    context.save();
-    context.translate(WIDTH / 2, HEIGHT * 0.46);
-    context.scale(WIDTH * 0.5, HEIGHT * 0.5);
-    context.fillStyle = glow;
-    context.fillRect(-1, -1, 2, 2);
-    context.restore();
 
     context.textAlign = 'center';
     context.textBaseline = 'alphabetic';

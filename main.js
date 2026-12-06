@@ -1312,8 +1312,6 @@ async function copyScreenshot() {
     current.copyingImage = true;
     try {
         const page = getComputedStyle(document.body);
-        const dark = document.body.classList.contains('dark-mode');
-        const tone = dark ? '255 255 255' : '0 0 0';
         const info = el('timer-info');
         const image = timerImage({
             name: el('timer-name-display').textContent,
@@ -1326,10 +1324,7 @@ async function copyScreenshot() {
                 text: page.getPropertyValue('--text').trim(),
                 muted: page.getPropertyValue('--muted').trim(),
                 faint: page.getPropertyValue('--faint').trim(),
-                digits: getComputedStyle(el('timer-display')).color,
-                glow: `rgb(${tone} / ${dark ? 0.2 : 0.15})`,
-                glowMid: `rgb(${tone} / ${dark ? 0.075 : 0.065})`,
-                glowEdge: `rgb(${tone} / 0)`
+                digits: getComputedStyle(el('timer-display')).color
             },
             fonts: { ui: page.fontFamily, digits: page.getPropertyValue('--font-digits').trim() }
         });
@@ -1364,7 +1359,7 @@ function applyTheme(dark) {
 //
 // The ink is a pane over the page that inverts what is behind it (style.css, .theme-ink), not a
 // picture of the page: everything under it stays live, so the running digits, the tilt and the
-// breathing light carry on through the change without a hitch. (It used to be a View
+// background light carry on through the change without a hitch. (It used to be a View
 // Transition, which freezes the page into a picture; Safari took about 0.1s over that, and the
 // part not yet covered stood still until the ink reached it.) A black-and-white page inverted
 // is its other theme to within a few shades; when the ink has covered everything the real theme

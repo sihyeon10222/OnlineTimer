@@ -94,13 +94,10 @@ test.describe('mouse', () => {
         await expect(page.locator('body')).toHaveClass(/dark-mode/);
     });
 
-    test('the background breathes', async ({ page }) => {
+    test('the background is one plain colour', async ({ page }) => {
         await page.goto('/');
-        const breath = await page.evaluate(() => {
-            const animation = document.getAnimations().find(item => item.animationName === 'breathe');
-            return animation && { iterations: animation.effect.getTiming().iterations, state: animation.playState };
-        });
-        expect(breath).toEqual({ iterations: Infinity, state: 'running' });
+        const before = await page.evaluate(() => getComputedStyle(document.body, '::before').content);
+        expect(before).toBe('none');
     });
 
     test('the create screen turns its digits too, and they still take input', async ({ page }) => {

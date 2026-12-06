@@ -23,9 +23,6 @@
     --shadow-menu: 0 12px 36px rgb(0 0 0 / .12), 0 2px 6px rgb(0 0 0 / .06);
     /* Depth: light falls from above, so raised things are a little lighter on top and cast a
        soft shadow below; glass panels let what is behind them show through, blurred. */
-    /* On white the light is a soft shade gathered behind the content (a white page has nothing
-       lighter to glow with). It ends inside its own layer, so no edge of the layer shows. */
-    --bg-glow: radial-gradient(ellipse 47% 45% at 50% 42%, rgb(0 0 0 / .15), rgb(0 0 0 / .065) 50%, transparent 100%);
     /* Where the page is looked at from (−1…1, right and down positive); written by tilt.js. */
     --tilt-x: 0;
     --tilt-y: 0;
@@ -106,7 +103,6 @@ body.dark-mode {
     --focus: #ffffff;
     --backdrop: rgb(0 0 0 / .7);
     --shadow-menu: 0 12px 36px rgb(0 0 0 / .6);
-    --bg-glow: radial-gradient(ellipse 47% 45% at 50% 42%, rgb(255 255 255 / .2), rgb(255 255 255 / .075) 50%, transparent 100%);
     --primary-face: linear-gradient(#ffffff, #d9d9d9);
     --shadow-raised: 0 1px 1px rgb(0 0 0 / .5), 0 8px 20px -6px rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .12);
     --shadow-soft: 0 1px 2px rgb(0 0 0 / .5), inset 0 1px 0 rgb(255 255 255 / .07);
@@ -144,25 +140,6 @@ body {
 body {
     --turn-y: calc(var(--tilt-x) * 13deg);
     --turn-x: calc(var(--tilt-y) * -10deg);
-}
-
-/* The soft light behind the page: the furthest layer, so it drifts against the tilt. It
-   breathes: slowly out and in again, larger and much fainter at the top of each breath
-   (about seven breaths a minute, a resting pace). */
-body::before {
-    position: fixed;
-    z-index: -1;
-    inset: -4rem;
-    background: var(--bg-glow);
-    translate: calc(var(--tilt-x) * -2rem) calc(var(--tilt-y) * -2rem);
-    animation: breathe 4.4s ease-in-out infinite alternate;
-    pointer-events: none;
-    content: "";
-}
-
-@keyframes breathe {
-    from { opacity: 1; scale: .85; }
-    to { opacity: .22; scale: 1.5; }
 }
 
 /* Parallax: nearer things (positive --float) follow the tilt, further ones go against it.
@@ -1081,7 +1058,7 @@ body:has(.dialog[open]) {
 }
 
 #app:fullscreen {
-    background: var(--bg-glow), var(--bg);
+    background: var(--bg);
     overflow: auto;
 }
 
