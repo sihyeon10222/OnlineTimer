@@ -497,8 +497,15 @@ test('time fields take 24-hour entry, the wheel, arrow keys and vertical drags',
     await minute.hover();
     await page.mouse.wheel(0, -40);
     await expect(minute).toHaveValue('00');
-    await page.mouse.wheel(0, 80);
-    await expect(minute).toHaveValue('58');
+    // One notch is one step, however large the browser reports it.
+    for (const [notch, expected] of [[80, '59'], [53, '58'], [120, '57'], [-100, '58'], [-64, '59']]) {
+        await page.mouse.wheel(0, notch);
+        await expect(minute).toHaveValue(expected);
+    }
+    // A trackpad's small deltas add up: eight of 10 pixels are two steps.
+    await page.waitForTimeout(250);
+    for (let index = 0; index < 8; index += 1) await page.mouse.wheel(0, 10);
+    await expect(minute).toHaveValue('57');
 
     await page.locator('#mode-duration').click();
     const minutes = page.locator('#countdown-minutes');

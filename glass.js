@@ -10,6 +10,26 @@ const GLASS = '.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item,
 const LINGER = 320; // ms a tap stays lit at least
 const touched = new Map(); // control → { since, timer }
 
+// Hover effects need a pointer that can hover: a mouse, or an Apple Pencil held over an iPad.
+// The stylesheet keys them on <html data-hover>, set while such a pointer is in use, rather than
+// on (hover: hover): an iPad reports no hover (its main pointer is a finger) even with a pencil
+// that hovers, and a finger must not leave a control looking hovered after a tap.
+const root = document.documentElement;
+const hoverDevice = matchMedia('(hover: hover)');
+const setHover = on => root.toggleAttribute('data-hover', on);
+setHover(hoverDevice.matches);
+hoverDevice.addEventListener('change', () => setHover(hoverDevice.matches));
+document.addEventListener('pointermove', event => {
+    if (event.pointerType === 'mouse' || (event.pointerType === 'pen' && event.buttons === 0)) setHover(true);
+}, { passive: true });
+document.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch') setHover(false);
+}, { passive: true });
+// The pencil lifted out of range: nothing is under it any more.
+root.addEventListener('pointerleave', event => {
+    if (event.pointerType === 'pen') setHover(false);
+});
+
 const glassAt = event => (event.target instanceof Element ? event.target.closest(GLASS) : null);
 
 function light(control, event) {
@@ -37,7 +57,7 @@ const releaseAll = () => {
 document.addEventListener('pointermove', event => {
     // A mouse moving with no button held: any press has ended, even one let go outside the
     // window, where its release was never reported here.
-    if (touched.size && event.pointerType === 'mouse' && event.buttons === 0) releaseAll();
+    if (touched.size && (event.pointerType === 'mouse' || event.pointerType === 'pen') && event.buttons === 0) releaseAll();
     const control = glassAt(event);
     if (control) light(control, event);
 }, { passive: true });

@@ -6,6 +6,10 @@
 // around them shift a few pixels by depth. With reduced motion both stay at 0, which is
 // also what every page looks like before the first movement.
 //
+// An Apple Pencil held over an iPad's screen (hovering, not touching) is a pointer too: it
+// tilts the page exactly as a mouse does. A pen touching the screen is a hand on the page,
+// like a finger, and does not.
+//
 // The tilt answers movement, not position: once the mouse or the hand has been still for a
 // moment, the page eases back to facing straight ahead, and the next movement starts from there.
 
@@ -53,16 +57,18 @@ function aim(x, y, speed = FOLLOW) {
 // Mouse: the position in the window, from its centre. Touches do not tilt (the hand does).
 let lastMouse = -Infinity;
 let mouseStill;
+const hovering = event => event.pointerType === 'mouse' || (event.pointerType === 'pen' && event.buttons === 0);
 window.addEventListener('pointermove', event => {
-    if (event.pointerType !== 'mouse') return;
+    if (!hovering(event)) return;
     lastMouse = event.timeStamp;
     aim(event.clientX / innerWidth * 2 - 1, event.clientY / innerHeight * 2 - 1);
     clearTimeout(mouseStill);
     mouseStill = setTimeout(() => aim(0, 0, RETURN), STILL);
 }, { passive: true });
-// The mouse left the window: back to facing straight ahead.
+// The mouse left the window, or the pencil was lifted away from the screen: back to facing
+// straight ahead.
 root.addEventListener('pointerleave', event => {
-    if (event.pointerType !== 'mouse') return;
+    if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
     clearTimeout(mouseStill);
     aim(0, 0);
 });
