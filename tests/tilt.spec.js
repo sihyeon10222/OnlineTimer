@@ -133,6 +133,54 @@ test.describe('mouse', () => {
     });
 });
 
+test.describe('Apple Pencil hovering over an iPad', () => {
+    test.use({ viewport: { width: 1024, height: 1366 }, isMobile: true, hasTouch: true });
+
+    const pen = (page, type, x, y, buttons = 0) => page.evaluate(([type, x, y, buttons]) => {
+        const target = document.elementFromPoint(x, y) ?? document.body;
+        target.dispatchEvent(new PointerEvent(type, { pointerType: 'pen', clientX: x, clientY: y, buttons, bubbles: true, composed: true }));
+    }, [type, x, y, buttons]);
+
+    test('a hovering pencil tilts the page and lights controls like a mouse; touching does not', async ({ page }) => {
+        await page.goto(`/${pausedTimer()}`);
+        await expect(page.locator('.timer-clock')).toBeVisible();
+        // A tablet: its main pointer cannot hover, so no hover looks until a pencil does.
+        expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false);
+        await expect(page.locator('html')).not.toHaveAttribute('data-hover');
+
+        for (let step = 0; step <= 6; step += 1) await pen(page, 'pointermove', 512 + step * 80, 683 - step * 100);
+        await expect.poll(async () => (await tilt(page))[0]).toBeGreaterThan(0.5);
+        expect((await tilt(page))[1]).toBeLessThan(-0.5);
+        expect(await turn(page, '.timer-clock')).toBeGreaterThan(0.05);
+        await expect(page.locator('html')).toHaveAttribute('data-hover', '');
+
+        // Over a button the light follows the pencil, and its tooltip shows.
+        const share = await page.locator('#share-btn').boundingBox();
+        const [x, y] = [share.x + share.width / 2, share.y + share.height / 2];
+        await page.locator('#share-btn').dispatchEvent('pointerenter', { pointerType: 'pen', buttons: 0 });
+        await pen(page, 'pointermove', x, y);
+        await expect(page.locator('#share-btn')).toHaveCSS('--gx', /px$/);
+        await expect(page.locator('#action-tooltip')).toHaveAttribute('data-visible', 'hover');
+
+        // Lifted away: the page faces straight ahead again and the hover looks go.
+        await page.evaluate(() => document.documentElement.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'pen' })));
+        await expect.poll(() => tilt(page)).toEqual([0, 0]);
+        await expect(page.locator('html')).not.toHaveAttribute('data-hover');
+
+        // The pen on the glass (writing, tapping) is a hand on the page: it does not tilt.
+        for (let step = 0; step <= 6; step += 1) await pen(page, 'pointermove', 100 + step * 20, 100, 1);
+        await page.waitForTimeout(300);
+        expect(await tilt(page)).toEqual([0, 0]);
+        await expect(page.locator('html')).not.toHaveAttribute('data-hover');
+
+        // Hovering again, then a finger: the finger takes the hover looks away.
+        await pen(page, 'pointermove', 300, 300);
+        await expect(page.locator('html')).toHaveAttribute('data-hover', '');
+        await page.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true })));
+        await expect(page.locator('html')).not.toHaveAttribute('data-hover');
+    });
+});
+
 test.describe('gyroscope', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 

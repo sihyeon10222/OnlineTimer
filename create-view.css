@@ -388,12 +388,11 @@
     text-decoration: none;
 }
 
-@media (hover: hover) {
-    .timer-list-info:hover .timer-list-name {
-        text-decoration: underline;
-        text-underline-offset: .2em;
-    }
+:root[data-hover] .timer-list-info:hover .timer-list-name {
+    text-decoration: underline;
+    text-underline-offset: .2em;
 }
+
 
 .saved-item-icon {
     display: none;
@@ -439,12 +438,11 @@
     color: var(--faint);
 }
 
-@media (hover: hover) {
-    .timer-list-item .timer-list-btn:hover:not(:disabled) {
-        color: var(--danger);
-        background: var(--danger-soft);
-    }
+:root[data-hover] .timer-list-item .timer-list-btn:hover:not(:disabled) {
+    color: var(--danger);
+    background: var(--danger-soft);
 }
+
 
 .timer-list-item .timer-list-btn.confirming {
     color: var(--danger);

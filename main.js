@@ -1928,7 +1928,8 @@ window.addEventListener('storage', () => {
 
 for (const button of document.querySelectorAll('[data-tooltip]')) {
     button.addEventListener('pointerenter', event => {
-        if (event.pointerType === 'mouse') showTooltip(button, 'hover');
+        // A mouse, or a pencil hovering over an iPad (not one touching it).
+        if (event.pointerType === 'mouse' || (event.pointerType === 'pen' && event.buttons === 0)) showTooltip(button, 'hover');
     });
     button.addEventListener('pointerleave', () => {
         if (tooltipTrigger === button && !button.matches(':focus-visible')) hideTooltip();

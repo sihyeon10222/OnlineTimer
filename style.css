@@ -379,19 +379,19 @@ a {
     color: var(--text);
 }
 
-@media (hover: hover) {
-    .secondary-btn:hover:not(:disabled),
-    .icon-btn:hover:not(:disabled),
-    .menu-item:hover:not(:disabled),
-    .preset-btn:hover:not(:disabled) {
-        background-color: var(--pane-lit);
-        color: var(--text);
-    }
+/* Hover looks apply while a pointer that can hover is in use: a mouse, or an Apple Pencil held
+   over an iPad (glass.js sets <html data-hover>). */
+:root[data-hover] .secondary-btn:hover:not(:disabled),
+:root[data-hover] .icon-btn:hover:not(:disabled),
+:root[data-hover] .menu-item:hover:not(:disabled),
+:root[data-hover] .preset-btn:hover:not(:disabled) {
+    background-color: var(--pane-lit);
+    color: var(--text);
+}
 
-    .segmented button:hover:not(:disabled):not([aria-pressed="true"]),
-    .preset-btn:hover:not([aria-pressed="true"]) {
-        color: var(--text);
-    }
+:root[data-hover] .segmented button:hover:not(:disabled):not([aria-pressed="true"]),
+:root[data-hover] .preset-btn:hover:not([aria-pressed="true"]) {
+    color: var(--text);
 }
 
 /* Press in fast, spring back out. */
@@ -449,15 +449,13 @@ button:active:not(:disabled) {
     transition-timing-function: var(--ease-out);
 }
 
-@media (hover: hover) {
-    :is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button):hover:not(:disabled)::before {
-        opacity: 1;
-        transition-duration: 160ms;
-    }
+:root[data-hover] :is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button):hover:not(:disabled)::before {
+    opacity: 1;
+    transition-duration: 160ms;
+}
 
-    :is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button):hover:not(:disabled, :active, [data-touch]) {
-        transform: scale(var(--swell-near));
-    }
+:root[data-hover] :is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button):hover:not(:disabled, :active, [data-touch]) {
+    transform: scale(var(--swell-near));
 }
 
 /* The chosen segment already carries the marker, and pressing it changes nothing: no light on
@@ -1098,9 +1096,10 @@ body:has(.dialog[open]) {
         transition: none !important;
     }
 
+    /* Nothing swells or sinks, whichever rule would make it (the hover ones are specific). */
     button:active:not(:disabled),
     :is(.primary-btn, .secondary-btn, .icon-btn, .preset-btn, .menu-item, .segmented button):is(:hover, :active, [data-touch]):not(:disabled) {
-        transform: none;
+        transform: none !important;
     }
 }
 
@@ -1162,11 +1161,10 @@ input[type="date"].date-native {
     display: inline-block;
 }
 
-@media (hover: hover) {
-    .date-trigger:hover {
-        background: var(--fill-hover);
-    }
+:root[data-hover] .date-trigger:hover {
+    background: var(--fill-hover);
 }
+
 
 .date-trigger[aria-expanded="true"] {
     background: var(--fill-hover);
@@ -1296,11 +1294,10 @@ input[type="date"].date-native {
     color: var(--faint);
 }
 
-@media (hover: hover) {
-    .calendar-day:hover:not(:disabled):not([aria-selected="true"]) {
-        background: var(--fill);
-    }
+:root[data-hover] .calendar-day:hover:not(:disabled):not([aria-selected="true"]) {
+    background: var(--fill);
 }
+
 
 .calendar-day[aria-selected="true"] {
     background: var(--text);
@@ -1333,11 +1330,10 @@ input[type="date"].date-native {
     transition: background-color var(--motion-hover) var(--ease-out), transform var(--motion-pop) var(--ease-bounce);
 }
 
-@media (hover: hover) {
-    .calendar-chip:hover {
-        background: var(--fill-hover);
-    }
+:root[data-hover] .calendar-chip:hover {
+    background: var(--fill-hover);
 }
+
 
 /* Date row: the date button, AM/PM and the hour/minute/second fields share one height. */
 .time-inputs--date :is(input, .ampm-toggle) {
