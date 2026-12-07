@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
-import { DEFAULT_CARD, loadCard, requestOrigin } from './_lib/timer-card.js';
+import { DEFAULT_CARD, UNITS, loadCard, requestOrigin } from './_lib/timer-card.js';
 import { SHARE_CODE } from '../timer-model.js';
 
 const root = process.cwd();
@@ -37,8 +37,8 @@ async function plexFonts(text) {
 const node = (type, style, children) => ({ type, props: { style, children } });
 
 // Rendering is the expensive part, and the CDN caches by full URL. So only canonical URLs render:
-// /api/og (the default card, cached for a day) and /api/og?code=CODE&v=SECOND with SECOND close to
-// now (what /s/CODE links to: the image is drawn fresh for every second). Anything else is
+// /api/og (the default card, cached for a day) and /api/og?code=CODE[&u=m|s]&v=SECOND with SECOND
+// close to now (what /s/CODE links to: the image is drawn fresh for every second). Anything else is
 // redirected there, so made-up query strings cannot force more than one render a second.
 const SECOND_SLACK = 120;
 
@@ -55,23 +55,27 @@ export async function GET(request) {
     const code = params.get('code');
     const keys = [...params.keys()];
     const second = Math.floor(Date.now() / 1000);
+    let unit = '';
 
     if (code === null) {
         if (keys.length) return redirect('/api/og', 86400);
     } else {
         if (!SHARE_CODE.test(code) || params.getAll('code').length > 1) return redirect('/api/og', 86400);
         const v = Number(params.get('v'));
-        if (keys.some(key => key !== 'code' && key !== 'v') || params.getAll('v').length !== 1
+        const units = params.getAll('u');
+        unit = units.length === 1 && UNITS.has(units[0]) ? units[0] : '';
+        if (keys.some(key => key !== 'code' && key !== 'v' && key !== 'u') || params.getAll('v').length !== 1
+            || units.length > 1 || (units.length && !unit)
             || !Number.isInteger(v) || Math.abs(v - second) > SECOND_SLACK) {
-            return redirect(`/api/og?${new URLSearchParams({ code, v: String(second) })}`, 1);
+            return redirect(`/api/og?${new URLSearchParams({ code, ...(unit ? { u: unit } : {}), v: String(second) })}`, 1);
         }
     }
 
-    const card = code ? await loadCard(code, origin).catch(() => null) : DEFAULT_CARD;
+    const card = code ? await loadCard(code, origin, unit).catch(() => null) : DEFAULT_CARD;
     // An unknown code or a backend that did not answer gets the default card's single cached copy.
     if (!card) return redirect('/api/og', 300);
     const status = card === DEFAULT_CARD ? card.status : `${card.kind} · ${card.status}`;
-    const text = `${card.title}${status}Online Timer일`;
+    const text = `${card.title}${status}Online Timer일분초`;
     const [digits, plex] = await Promise.all([readFile(digitsFile), plexFonts(`${text}${new URL(origin).host}`)]);
     const ui = plex.map(font => `'${font.name}'`).join(', ');
     const width = 1040;
@@ -88,7 +92,7 @@ export async function GET(request) {
             display: 'flex', width, height: 372, alignItems: 'center', justifyContent: 'center',
             fontFamily: 'Archivo Narrow Digits', fontSize: size, fontWeight: 600, letterSpacing: '-0.02em',
             color: tones[card.tone] ?? tones.ink, lineHeight: 1
-        // Digits and separators in the narrow face; the day unit (일) in the Korean face, smaller.
+        // Digits and separators in the narrow face; the units (일, 분, 초) in the Korean face, smaller.
         }, card.time.split(/(\D+)/).filter(Boolean).map(part => /^[\d:,]+$/.test(part)
             ? node('span', { fontFamily: 'Archivo Narrow Digits' }, part)
             : node('span', { fontFamily: ui, fontSize: Math.round(size * 0.4), margin: '0 0.15em', color: '#8a8a8a' }, part.trim()))),

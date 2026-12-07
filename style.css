@@ -1851,6 +1851,38 @@ html.theme-fading *::after {
 .mini-clock span:nth-child(2) { animation-name: mini-unit-2; }
 .mini-clock span:nth-child(3) { animation-name: mini-unit-3; }
 
+/* A finger taps the digits each time the unit changes (24%, 48%, 96%), and they sink a little. */
+.mini-clock {
+    animation-name: mini-clock-press;
+}
+
+@keyframes mini-clock-press {
+    0%, 20%, 28%, 44%, 52%, 92% { scale: 1; }
+    24%, 48%, 96% { scale: .94; }
+    100% { scale: 1; }
+}
+
+.scene-timer .scene-finger {
+    inset-block-start: 44%;
+    inset-inline-start: 52%;
+    opacity: 0;
+    animation-name: mini-clock-finger;
+    animation-timing-function: ease-in-out;
+}
+
+@keyframes mini-clock-finger {
+    0%, 10% { opacity: 0; transform: translateY(.75rem); }
+    16%, 20% { opacity: 1; transform: none; }
+    24% { opacity: 1; transform: translateY(2px) scale(.85); }
+    28%, 44% { opacity: 1; transform: none; }
+    48% { opacity: 1; transform: translateY(2px) scale(.85); }
+    52% { opacity: 1; transform: none; }
+    58%, 84% { opacity: 0; transform: translateY(.5rem); }
+    90%, 92% { opacity: 1; transform: none; }
+    96% { opacity: 1; transform: translateY(2px) scale(.85); }
+    100% { opacity: 0; transform: translateY(.5rem); }
+}
+
 @keyframes mini-unit-1 { 0%, 22% { opacity: 1; } 26%, 96% { opacity: 0; } 100% { opacity: 1; } }
 @keyframes mini-unit-2 { 0%, 24% { opacity: 0; } 28%, 46% { opacity: 1; } 50%, 100% { opacity: 0; } }
 @keyframes mini-unit-3 { 0%, 48% { opacity: 0; } 52%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }

@@ -1,6 +1,6 @@
 // The ? guide: four short slides with small animated scenes. Opens on the slide that fits the
 // screen you are on; buttons, dots, swipe and ←/→ move between slides; Esc or × closes it.
-import { playDialHint } from './guide-hint.js';
+import { playClockHint, playDialHint } from './guide-hint.js';
 
 const dialog = document.getElementById('guide-dialog');
 const track = document.getElementById('guide-track');
@@ -51,7 +51,13 @@ function startingSlide() {
     return viewerWithPin ? 1 : 2;
 }
 
-export function openGuide() {
+let clockPreview = null;
+
+// preview: how the clock hint shows units on the timer screen (from main.js).
+export function openGuide(preview) {
+    clockPreview = preview ?? null;
+    const timerOpen = !document.getElementById('timer-view').classList.contains('hidden');
+    document.getElementById('guide-replay-clock-hint').classList.toggle('hidden', !timerOpen || !clockPreview);
     go(startingSlide(), { instant: true });
     dialog.showModal();
 }
@@ -89,6 +95,12 @@ document.getElementById('guide-replay-hint').addEventListener('click', () => {
         document.getElementById('back-to-home').click();
     }
     setTimeout(() => playDialHint({ force: true }), 450);
+});
+
+// Replay the tap-the-digits hint on the timer screen that is open.
+document.getElementById('guide-replay-clock-hint').addEventListener('click', () => {
+    dialog.close();
+    if (clockPreview) setTimeout(() => playClockHint(clockPreview, { force: true }), 350);
 });
 
 go(0, { instant: true });

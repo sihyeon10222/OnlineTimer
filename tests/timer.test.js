@@ -211,3 +211,34 @@ test('the preview image is drawn for the current second, and a stale address is 
         globalThis.fetch = realFetch;
     }
 });
+
+test('the preview shows the time in the unit the sharer had on screen', async () => {
+    const { clockText } = await import('../api/_lib/timer-card.js');
+    const ms = (2 * 86400 + 3 * 3600 + 4 * 60 + 5) * 1000;
+    assert.equal(clockText(ms), '2일 03:04:05');
+    assert.equal(clockText(ms, 'm'), '3,064분 05초');
+    assert.equal(clockText(ms, 's'), '183,845초');
+
+    const code = 'A'.repeat(22);
+    const { GET } = await import('../api/og.js');
+    const stale = await GET(new Request(`https://timer.test/api/og?code=${code}&u=s&v=1`));
+    assert.equal(new URL(stale.headers.get('location'), 'https://timer.test').searchParams.get('u'), 's');
+    for (const query of ['u=x', 'u=s&u=m']) {
+        const response = await GET(new Request(`https://timer.test/api/og?code=${code}&${query}&v=${Math.floor(Date.now() / 1000)}`));
+        assert.equal(response.status, 302);
+        assert.equal(new URL(response.headers.get('location'), 'https://timer.test').searchParams.get('u'), null);
+    }
+
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error('offline'); };
+    try {
+        const { GET: page } = await import('../api/share.js');
+        const html = await (await page(new Request(`https://timer.test/api/share?code=${code}&t=abc&u=m`))).text();
+        assert.match(html, /og:url" content="[^"]*\?t=abc&#38;u=m"/);
+        assert.match(html, /og:image" content="[^"]*u=m&#38;v=\d+"/);
+        const odd = await (await page(new Request(`https://timer.test/api/share?code=${code}&u=x`))).text();
+        assert.doesNotMatch(odd, /u=x/);
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+});

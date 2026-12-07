@@ -13,7 +13,7 @@ const display = page => page.locator('#timer-display');
 
 // The first-visit scroll hint is covered by its own test; keep it out of these flows.
 test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('guide.dial', JSON.stringify({ shown: 0, learned: true })));
+    await page.addInitScript(() => (localStorage.setItem('guide.dial', JSON.stringify({ shown: 0, learned: true })), localStorage.setItem('guide.clock', JSON.stringify({ shown: 0, learned: true }))));
 });
 
 function viewLink(url) {
@@ -483,7 +483,7 @@ test('without the server the timer keeps showing from its last known state', asy
         const viewUrl = await copiedShortLink(creator, '#share-btn', viewLink(await privateLink(creator, baseURL)));
 
         const viewer = await viewerContext.newPage();
-        await viewer.addInitScript(() => localStorage.setItem('guide.dial', JSON.stringify({ shown: 0, learned: true })));
+        await viewer.addInitScript(() => (localStorage.setItem('guide.dial', JSON.stringify({ shown: 0, learned: true })), localStorage.setItem('guide.clock', JSON.stringify({ shown: 0, learned: true }))));
         await viewer.goto(viewUrl);
         await expect(label(viewer)).toContainText('진행 중');
 
