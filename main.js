@@ -644,8 +644,28 @@ const clockFitObserver = new ResizeObserver(() => {
         if (fit > 0 && !(Math.abs(fit - previous) < 0.1)) {
             clock.style.setProperty('--clock-fit-size', `${fit}px`);
         }
+        placeNameOverClock(display, clock);
     });
 });
+
+// In fullscreen the digits sit in the middle of a tall area; the name comes down from the top to
+// just above them. Measured from layout (offsetTop/offsetHeight), so the tilt does not move it.
+function placeNameOverClock(display, clock) {
+    const heading = document.querySelector('.timer-heading');
+    const page = el('timer-view');
+    if (document.fullscreenElement !== el('app') || !heading.checkVisibility()) {
+        heading.style.removeProperty('--name-drop');
+        return;
+    }
+    const drop = parseFloat(heading.style.getPropertyValue('--name-drop')) || 0;
+    const nameBottom = heading.offsetTop - drop + heading.offsetHeight;
+    // The digits' own top, below the empty part of their line (they are about .72em tall).
+    const size = parseFloat(getComputedStyle(clock).fontSize);
+    const digitsTop = display.getBoundingClientRect().top - page.getBoundingClientRect().top
+        + (display.clientHeight - clock.offsetHeight) / 2 + Math.max(0, (clock.offsetHeight - size * 0.72) / 2);
+    const gap = Math.max(12, size * 0.1);
+    heading.style.setProperty('--name-drop', `${Math.max(0, Math.round(digitsTop - gap - nameBottom))}px`);
+}
 
 // Reels spin up only the first time this timer's clock appears; later changes roll quietly.
 function reelOptions(current) {
@@ -1688,6 +1708,16 @@ for (const id of ['control-pin-input', 'unlock-pin', 'new-pin']) {
         if (digits !== event.target.value) event.target.value = digits;
     });
 }
+// F opens and closes fullscreen on a timer, like a video player (KeyF, so a Korean keyboard
+// layout's ㄹ works too). Not while typing, with a modifier held, or with a dialog open.
+document.addEventListener('keydown', event => {
+    if (event.code !== 'KeyF' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    if (el('timer-view').classList.contains('hidden') || el('fullscreen-btn').classList.contains('hidden')
+        || document.querySelector('.dialog[open]')) return;
+    event.preventDefault();
+    el('fullscreen-btn').click();
+});
 el('fullscreen-btn').onclick = async () => {
     try {
         if (document.fullscreenElement) await document.exitFullscreen();

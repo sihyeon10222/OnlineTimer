@@ -262,14 +262,14 @@
     }
 }
 
-/* Fullscreen: digits only, with the menu and main button kept in reach. */
+/* Fullscreen: the name and the digits, with the menu and main button kept in reach. */
 #app:fullscreen {
     padding-block-end: 0;
 }
 
 #app:fullscreen .timer-page {
     position: relative;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     block-size: 100%;
     min-block-size: 0;
     padding-block: max(.5rem, env(safe-area-inset-top)) max(.5rem, env(safe-area-inset-bottom));
@@ -285,7 +285,21 @@
     margin: 0;
 }
 
-#app:fullscreen :is(#back-to-home, .timer-heading, #timer-info, #change-target-btn, .timer-feedback:empty) {
+/* The name stays (clear of the menu button in the corner); its status line goes. */
+#app:fullscreen .timer-heading {
+    inline-size: min(100% - 14rem, 48rem);
+    inset-block-start: var(--name-drop, 0px);
+    padding-block-start: .5rem;
+}
+
+/* A window only a strip tall keeps all of it for the digits. */
+@media (max-height: 10rem) {
+    #app:fullscreen .timer-heading {
+        display: none;
+    }
+}
+
+#app:fullscreen :is(#back-to-home, .timer-meta, #timer-info, #change-target-btn, .timer-feedback:empty) {
     display: none;
 }
 
