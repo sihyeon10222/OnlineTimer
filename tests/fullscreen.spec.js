@@ -21,15 +21,45 @@ test('F toggles fullscreen, and fullscreen keeps the name above the digits', asy
         .map(selector => page.locator(selector).boundingBox()));
     // Just above the digits (which are about .72em tall in the middle of their line), not up
     // at the top edge.
-    const digitsTop = clock.y + (clock.height - await page.locator('.timer-clock')
-        .evaluate(element => parseFloat(getComputedStyle(element).fontSize) * 0.72)) / 2;
-    expect(name.y + name.height).toBeLessThan(digitsTop);
-    expect(digitsTop - (name.y + name.height)).toBeLessThan(60);
+    const size = await page.locator('.timer-clock').evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+    const digitsTop = clock.y + (clock.height - size * 0.72) / 2;
+    // Neither glued to the digits nor up at the edge: a gap of about a third of a digit.
+    const gap = digitsTop - (name.y + name.height);
+    expect(gap).toBeGreaterThan(Math.max(24, size * 0.2));
+    expect(gap).toBeLessThan(Math.max(40, size * 0.45));
+    expect(name.y).toBeGreaterThan(menu.y + menu.height);
     const apart = name.x + name.width <= menu.x || name.y >= menu.y + menu.height;
     expect(apart).toBe(true);
 
+    // The theme button stays (help does not), clear of the controls, and still switches the theme.
+    await expect(page.locator('#help-btn')).toBeHidden();
+    await expect(page.locator('#theme-toggle')).toBeVisible();
+    const dark = await page.evaluate(() => document.body.classList.contains('dark-mode'));
+    await page.locator('#theme-toggle').click();
+    await expect.poll(() => page.evaluate(() => document.body.classList.contains('dark-mode'))).toBe(!dark);
+
     await page.keyboard.press('f');
     await expect(page.locator('#app:fullscreen')).toHaveCount(0);
+});
+
+test('on a phone, fullscreen keeps the theme button clear of the controls', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/${pausedTimer()}`);
+    await expect(page.locator('.timer-clock')).toBeVisible();
+    test.skip(!(await page.evaluate(() => document.fullscreenEnabled)), 'no fullscreen here');
+    await page.keyboard.press('f');
+    await expect(page.locator('#app:fullscreen')).toHaveCount(1);
+    await expect(page.locator('#theme-toggle')).toBeVisible();
+    await page.waitForTimeout(600); // let the corner slide into place
+    const boxes = await Promise.all(['#theme-toggle', '#toggle-btn', '#reset-btn', '.timer-clock']
+        .map(selector => page.locator(selector).boundingBox()));
+    const [toggle, ...others] = boxes;
+    for (const other of others) {
+        const apart = toggle.x + toggle.width <= other.x || other.x + other.width <= toggle.x
+            || toggle.y + toggle.height <= other.y || other.y + other.height <= toggle.y;
+        expect(apart, JSON.stringify({ toggle, other })).toBe(true);
+    }
+    await page.screenshot({ path: test.info().outputPath('phone-fullscreen.png') });
 });
 
 test('F does nothing while typing or with a modifier, and nothing on the home screen', async ({ page }) => {

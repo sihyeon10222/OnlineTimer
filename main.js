@@ -669,8 +669,11 @@ function placeNameOverClock(display, clock) {
     const size = parseFloat(getComputedStyle(clock).fontSize);
     const digitsTop = display.getBoundingClientRect().top - page.getBoundingClientRect().top
         + (display.clientHeight - clock.offsetHeight) / 2 + Math.max(0, (clock.offsetHeight - size * 0.72) / 2);
-    const gap = Math.max(12, size * 0.1);
-    heading.style.setProperty('--name-drop', `${Math.max(0, Math.round(digitsTop - gap - nameBottom))}px`);
+    // A clear breath between name and digits (about a third of a digit), but never more than half
+    // of the room, so the name does not drift back up to the edge.
+    const room = digitsTop - nameBottom;
+    const gap = Math.min(Math.max(28, size * 0.3), room / 2);
+    heading.style.setProperty('--name-drop', `${Math.max(0, Math.round(room - gap))}px`);
 }
 
 // Reels spin up only the first time this timer's clock appears; later changes roll quietly.
@@ -1743,6 +1746,7 @@ document.addEventListener('fullscreenchange', () => {
     const fullscreen = document.fullscreenElement === el('app');
     el('fullscreen-icon').setAttribute('href', fullscreen ? '#icon-minimize' : '#icon-maximize');
     setActionLabel('fullscreen-btn', 'fullscreen-label', fullscreen ? '전체 화면 닫기' : '전체 화면');
+    scheduleCorner(); // only the theme button stays, over a new layout
 });
 el('alarm-btn').onclick = toggleAlarm;
 for (const mode of displayModes) {
@@ -1763,7 +1767,7 @@ el('help-btn').onclick = () => openGuide();
 // slides up to the nearest spot on the right edge where it covers nothing; only when no such
 // spot is on screen does it stay in the corner over the content. While you type on a touch
 // screen it steps aside.
-const CORNER_OBSTACLES = 'button, a[href], input, select, textarea, label, h1, h2, h3, p, li, #timer-display, .segmented';
+const CORNER_OBSTACLES = 'button, a[href], input, select, textarea, label, h1, h2, h3, p, li, #timer-display, .timer-clock, .segmented';
 const CORNER_GAP = 8;
 let cornerFrame = 0;
 let cornerLift = 0;
@@ -1772,6 +1776,8 @@ function cornerObstacles(corner, top, bottom) {
     const rects = [];
     for (const element of el('app').querySelectorAll(CORNER_OBSTACLES)) {
         if (corner.contains(element) || element.closest('dialog:not([open]), [popover]:not(:popover-open)')) continue;
+        // In fullscreen the display box fills the whole middle of the screen; only the digits count.
+        if (element.id === 'timer-display' && document.fullscreenElement) continue;
         const rect = element.getBoundingClientRect();
         if (!rect.width || !rect.height || rect.bottom < top || rect.top > bottom) continue;
         if (!element.checkVisibility({ visibilityProperty: true })) continue;

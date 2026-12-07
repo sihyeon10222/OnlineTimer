@@ -1432,7 +1432,8 @@ html.theme-fading *::after {
 }
 
 
-#app:fullscreen .corner-actions {
+/* Fullscreen keeps only the theme button; the guide is for setting up, not for watching. */
+#app:fullscreen #help-btn {
     display: none;
 }
 
