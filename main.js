@@ -5,7 +5,7 @@ import './time-input.js';
 import './calendar.js';
 import './tilt.js';
 import './glass.js';
-import { cancelDialHint, scheduleDialHint } from './guide-hint.js';
+import { cancelClockHint, cancelDialHint, scheduleClockHint, scheduleDialHint } from './guide-hint.js';
 import { openGuide } from './guide.js';
 import { setReels } from './reels.js';
 import { timerImage } from './timer-image.js';
@@ -358,6 +358,8 @@ function openRoute() {
     show('timer-view', Boolean(hash));
     // The scroll hint belongs to the create screen only.
     if (hash) cancelDialHint(); else scheduleDialHint();
+    // The tap-the-digits hint belongs to the timer screen.
+    if (hash) scheduleClockHint(clockPreview); else cancelClockHint();
     if (!hash) {
         if (document.fullscreenElement === el('app')) void document.exitFullscreen().catch(() => {});
         renderLists(!routeMove);
@@ -1747,19 +1749,52 @@ document.addEventListener('fullscreenchange', () => {
     el('fullscreen-icon').setAttribute('href', fullscreen ? '#icon-minimize' : '#icon-maximize');
     setActionLabel('fullscreen-btn', 'fullscreen-label', fullscreen ? '전체 화면 닫기' : '전체 화면');
     scheduleCorner(); // only the theme button stays, over a new layout
+    // In fullscreen tapping the digits is the only way to change the unit: offer the hint there
+    // too (it still plays at most once a visit). Leaving fullscreen stops one that is playing.
+    cancelClockHint();
+    if (fullscreen) scheduleClockHint(clockPreview);
 });
 el('alarm-btn').onclick = toggleAlarm;
+function changeDisplayMode(mode) {
+    if (mode === displayMode) return;
+    setDisplayMode(mode);
+    // The clock is rebuilt in the new unit: spin it in like on entry, and redraw now so the
+    // previous unit's layout never shows for a frame.
+    if (session) session.reelsShown = false;
+    renderFrame();
+}
 for (const mode of displayModes) {
     el(`mode-${mode}-btn`).onclick = () => {
-        if (mode === displayMode) return;
-        setDisplayMode(mode);
-        // The clock is rebuilt in the new unit: spin it in like on entry, and redraw now so the
-        // previous unit's layout never shows for a frame.
-        if (session) session.reelsShown = false;
-        renderFrame();
+        changeDisplayMode(mode);
+        dispatchEvent(new Event('clock-mode-gesture'));
     };
 }
-el('help-btn').onclick = () => openGuide();
+// Tapping the digits steps through the units (일반 → 분 → 초 → 일반); in fullscreen, where the
+// unit buttons are hidden, this is the only way.
+// A tap is a press and release on the digits without moving (pointerup, not click: a press that
+// stops the hint rebuilds the digits under the finger, and the browser then sends no click).
+let clockPress = null;
+el('timer-display').addEventListener('pointerdown', event => {
+    clockPress = event.isPrimary && event.button === 0 && event.target.closest?.('.timer-clock')
+        ? { x: event.clientX, y: event.clientY, id: event.pointerId } : null;
+});
+el('timer-display').addEventListener('pointercancel', () => { clockPress = null; });
+el('timer-display').addEventListener('pointerup', event => {
+    const press = clockPress;
+    clockPress = null;
+    const display = el('timer-display');
+    if (!press || press.id !== event.pointerId || !session?.timer || display.classList.contains('loading')) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) return; // a drag, not a tap
+    changeDisplayMode(displayModes[(displayModes.indexOf(displayMode) + 1) % displayModes.length]);
+    dispatchEvent(new Event('clock-mode-gesture'));
+});
+// For the hint over the digits (guide-hint.js): show units for a moment, then put yours back.
+const clockPreview = {
+    clock: () => el('timer-display').querySelector('.timer-clock'),
+    mode: () => displayMode,
+    show: mode => changeDisplayMode(mode)
+};
+el('help-btn').onclick = () => openGuide(clockPreview);
 
 // The help + theme pair sits in the bottom-right corner of what is visible right now (the visual
 // viewport shrinks for the on-screen keyboard and moves with pinch zoom, while position: fixed

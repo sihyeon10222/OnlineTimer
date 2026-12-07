@@ -188,6 +188,19 @@
     gap: .2em;
 }
 
+/* Tapping the digits steps through 일반 → 분 → 초 (main.js); a press sinks them a little. */
+.timer-display:not(.loading) .timer-clock {
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: scale var(--motion-micro) var(--ease-bounce);
+}
+
+.timer-display:not(.loading) .timer-clock:active {
+    scale: .97;
+}
+
 .timer-display.loaded .timer-clock {
     animation: clock-ready var(--motion-hover) var(--ease-out) both;
 }
@@ -521,4 +534,47 @@
 .share-menu {
     inset-inline-end: calc(max(var(--page-gutter), env(safe-area-inset-right)) + var(--control-size) - .5rem);
     inline-size: min(13rem, calc(100vw - 2rem));
+}
+
+/* Clock hint (guide-hint.js): a finger or pointer taps the digits, a ring marks them, and a
+   line under them says what tapping does. Placed from the digits' box (--clock-hint-*). */
+.timer-face {
+    position: relative;
+}
+
+.dial-hint.clock-hint {
+    inset: var(--clock-hint-y, 50%) auto auto var(--clock-hint-x, 50%);
+    inline-size: clamp(2.75rem, 7cqi, 4rem);
+    /* The fingertip (or the pointer's tip) lands on the point. */
+    margin-inline-start: calc(clamp(2.75rem, 7cqi, 4rem) * -.48);
+    margin-block-start: calc(clamp(2.75rem, 7cqi, 4rem) * -.08);
+    z-index: 3;
+}
+
+.dial-hint.clock-hint--mouse {
+    inline-size: clamp(1.75rem, 4cqi, 2.5rem);
+    margin-inline-start: calc(clamp(1.75rem, 4cqi, 2.5rem) * -.2);
+    margin-block-start: calc(clamp(1.75rem, 4cqi, 2.5rem) * -.08);
+}
+
+.clock-hint--mouse .dial-hint-touch {
+    display: block;
+    inset-block-start: 8%;
+    inset-inline-start: 20%;
+    inline-size: 120%;
+}
+
+.clock-hint-ring {
+    position: absolute;
+    z-index: 2;
+    border-radius: 1.25rem;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 45%, transparent),
+        0 0 0 .5rem color-mix(in srgb, var(--text) 6%, transparent);
+    pointer-events: none;
+}
+
+.dial-hint-caption.clock-hint-caption {
+    inset-block: var(--clock-hint-bottom, auto) auto;
+    margin-block-start: .75rem;
+    z-index: 3;
 }
