@@ -328,7 +328,11 @@ function showShortAddress(current) {
     if (session !== current || !current.isLive || !current.viewShare) return;
     const path = `/s/${current.viewShare}`;
     if (window.location.pathname === path && !window.location.hash) return;
-    history.replaceState(history.state, '', `${path}${window.location.search}`);
+    // The share stamp (?t=, see shareUrl) only matters to link previews; the address drops it.
+    const search = new URLSearchParams(window.location.search);
+    search.delete('t');
+    const query = search.toString();
+    history.replaceState(history.state, '', `${path}${query ? `?${query}` : ''}`);
     lastRoute = currentRoute();
 }
 
@@ -1163,9 +1167,16 @@ function handleAlarm(current, reading) {
 }
 
 function shareUrl(hash) {
-    // Short links use a path (/s/CODE) so link previews can read which timer is shared.
+    // Short links use a path (/s/CODE) so link previews can read which timer is shared. Chat apps
+    // keep a link's preview for days by its exact address, so each share gets its own stamp
+    // (?t=, the second it was made): every share is a new address and gets a fresh preview.
+    // The app ignores it (currentRoute reads only the path).
     const code = parseShareHash(hash);
-    if (code) return new URL(`/s/${code}`, window.location.origin).href;
+    if (code) {
+        const url = new URL(`/s/${code}`, window.location.origin);
+        url.searchParams.set('t', Math.floor(Date.now() / 1000).toString(36));
+        return url.href;
+    }
     const url = new URL('/', window.location.origin);
     url.hash = hash;
     return url.href;
