@@ -299,7 +299,7 @@
     }
 }
 
-#app:fullscreen :is(#back-to-home, .timer-meta, #timer-info, #change-target-btn, .timer-feedback:empty) {
+#app:fullscreen :is(#back-to-home, .timer-meta, #edit-timer-btn, #timer-info, #change-target-btn, .timer-feedback:empty) {
     display: none;
 }
 
@@ -307,7 +307,7 @@
     opacity: .45;
 }
 
-#app:fullscreen .timer-controls:not(:has(#toggle-btn:not(.hidden))) {
+#app:fullscreen .timer-controls:not(:has(:is(#toggle-btn, #reset-btn):not(.hidden))) {
     display: none;
 }
 

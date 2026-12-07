@@ -585,6 +585,8 @@ function renderControls(current, reading) {
     el('edit-timer-btn').classList.toggle('secondary-btn', !deadline);
     setText(el('edit-label'), `${timer && !isCountdown(timer) ? '스톱워치' : '타이머'} 수정하기`);
     for (const id of ['reset-btn', 'restart-btn', 'toggle-btn', 'edit-timer-btn']) el(id).disabled = disabled;
+    // Next to start and pause, always in place; there is nothing to clear before the first start.
+    el('reset-btn').disabled = disabled || !reading || reading.status === 'ready';
     const toggling = reading?.status === 'running';
     const toggle = el('toggle-btn');
     toggle.dataset.command = toggling ? 'pause' : 'start';

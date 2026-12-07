@@ -45,3 +45,30 @@ test('F does nothing while typing or with a modifier, and nothing on the home sc
     await page.keyboard.press('Control+f');
     await expect(page.locator('#app:fullscreen')).toHaveCount(0);
 });
+
+test('a stopwatch has reset next to start and pause, and fullscreen leaves out editing', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const stopwatch = encodeSnapshot(normalizeLegacy(
+        { type: 'stopwatch', active: false, pauseTime: 754, timerName: '운동' }, Date.now()
+    ));
+    await page.goto(`/${stopwatch}`);
+    await expect(page.locator('.timer-clock')).toBeVisible();
+    const controls = page.locator('#controls button:visible');
+    await expect(controls).toHaveText([/재개/, /초기화/, /스톱워치 수정하기/]);
+    await expect(page.locator('#reset-btn')).toBeEnabled();
+
+    if (await page.evaluate(() => document.fullscreenEnabled)) {
+        await page.keyboard.press('f');
+        await expect(page.locator('#app:fullscreen')).toHaveCount(1);
+        await expect(controls).toHaveText([/재개/, /초기화/]);
+        await page.keyboard.press('f');
+        await expect(page.locator('#app:fullscreen')).toHaveCount(0);
+    }
+
+    await page.locator('#reset-btn').click();
+    await expect(page.locator('#toggle-label')).toHaveText('시작');
+    await expect(page.locator('#reset-btn')).toBeDisabled();
+    await page.locator('#toggle-btn').click();
+    await expect(page.locator('#toggle-label')).toHaveText('일시정지');
+    await expect(page.locator('#reset-btn')).toBeEnabled();
+});
