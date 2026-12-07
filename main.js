@@ -328,9 +328,10 @@ function showShortAddress(current) {
     if (session !== current || !current.isLive || !current.viewShare) return;
     const path = `/s/${current.viewShare}`;
     if (window.location.pathname === path && !window.location.hash) return;
-    // The share stamp (?t=, see shareUrl) only matters to link previews; the address drops it.
+    // The share stamp and unit (?t=, ?u=, see shareUrl) only matter to link previews; the address drops them.
     const search = new URLSearchParams(window.location.search);
     search.delete('t');
+    search.delete('u');
     const query = search.toString();
     history.replaceState(history.state, '', `${path}${query ? `?${query}` : ''}`);
     lastRoute = currentRoute();
@@ -1180,6 +1181,9 @@ function shareUrl(hash) {
     if (code) {
         const url = new URL(`/s/${code}`, window.location.origin);
         url.searchParams.set('t', Math.floor(Date.now() / 1000).toString(36));
+        // The preview shows the time in the unit on screen now (일반 · 분 · 초).
+        const unit = { minutes: 'm', seconds: 's' }[displayMode];
+        if (unit) url.searchParams.set('u', unit);
         return url.href;
     }
     const url = new URL('/', window.location.origin);

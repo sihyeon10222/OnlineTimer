@@ -19,8 +19,13 @@ export const DEFAULT_CARD = {
     description: '카운트다운과 스톱워치를 링크 하나로 여러 기기에서 실시간으로 함께 봅니다.'
 };
 
-export function clockText(valueMs) {
+// The display units the app offers (일반 · 분 · 초), as the share link names them: ?u=m or ?u=s.
+export const UNITS = new Set(['m', 's']);
+
+export function clockText(valueMs, unit = '') {
     const total = Math.floor(valueMs / 1000);
+    if (unit === 's') return `${group.format(total)}초`;
+    if (unit === 'm') return `${group.format(Math.floor(total / 60))}분 ${pad(total % 60)}초`;
     const days = Math.floor(total / 86400);
     const time = [Math.floor(total / 3600) % 24, Math.floor(total / 60) % 60, total % 60].map(pad).join(':');
     return days ? `${group.format(days)}일 ${time}` : time;
@@ -52,7 +57,7 @@ export async function convexUrl(origin) {
     return url;
 }
 
-export async function loadCard(code, origin) {
+export async function loadCard(code, origin, unit = '') {
     if (!SHARE_CODE.test(code ?? '')) return null;
     const client = new ConvexHttpClient(await convexUrl(origin), { logger: false });
     const target = await withTimeout(client.query(makeFunctionReference('timers:resolveShare'), { code }));
@@ -66,7 +71,7 @@ export async function loadCard(code, origin) {
     const reading = timerReading(timer, now);
     const kind = modeNames[timer.mode] ?? '타이머';
     const status = statusNames[reading.status] ?? '';
-    const time = clockText(reading.valueMs);
+    const time = clockText(reading.valueMs, unit);
     const countdown = isCountdown(timer);
     const measure = reading.status === 'finished' ? '종료' : countdown ? '남은 시간' : '경과 시간';
     const live = target.role !== 'snapshot';

@@ -1,6 +1,6 @@
 // /s/CODE (rewritten here by vercel.json): the app's own page with link-preview tags for this
 // timer. Previews read the tags; people get the app, which turns the path into #s/CODE.
-import { DEFAULT_CARD, loadCard, requestOrigin } from './_lib/timer-card.js';
+import { DEFAULT_CARD, UNITS, loadCard, requestOrigin } from './_lib/timer-card.js';
 import { SHARE_CODE } from '../timer-model.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
@@ -9,10 +9,12 @@ const escape = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCo
 // that file previews under og:url also treat each share as new.
 const STAMP = /^[0-9a-z]{1,10}$/;
 
-function metaTags(card, origin, code, stamp) {
-    const page = code ? `${origin}/s/${code}${stamp ? `?t=${stamp}` : ''}` : `${origin}/`;
-    // A new image address every second, so a preview fetched at any moment shows that moment.
-    const image = `${origin}/api/og?${new URLSearchParams({ ...(code ? { code } : {}), v: String(Math.floor(Date.now() / 1000)) })}`;
+function metaTags(card, origin, code, stamp, unit) {
+    const query = new URLSearchParams({ ...(stamp ? { t: stamp } : {}), ...(unit ? { u: unit } : {}) }).toString();
+    const page = code ? `${origin}/s/${code}${query ? `?${query}` : ''}` : `${origin}/`;
+    // A new image address every second, so a preview fetched at any moment shows that moment,
+    // in the display unit the sharer had chosen (?u=, see shareUrl in main.js).
+    const image = `${origin}/api/og?${new URLSearchParams({ ...(code ? { code } : {}), ...(code && unit ? { u: unit } : {}), v: String(Math.floor(Date.now() / 1000)) })}`;
     const title = card === DEFAULT_CARD ? 'Online Timer | 웹 타이머' : `${card.title} · ${card.status}`;
     return [
         `<title>${escape(title)}</title>`,
@@ -62,10 +64,11 @@ export async function GET(request) {
     const params = new URL(request.url).searchParams;
     const code = params.get('code') ?? '';
     const stamp = STAMP.test(params.get('t') ?? '') ? params.get('t') : '';
+    const unit = UNITS.has(params.get('u')) ? params.get('u') : '';
     const valid = SHARE_CODE.test(code);
-    const loaded = valid ? await loadCard(code, origin).catch(() => null) : null;
+    const loaded = valid ? await loadCard(code, origin, unit).catch(() => null) : null;
     const card = loaded || DEFAULT_CARD;
-    const tags = metaTags(card, origin, valid ? code : '', valid ? stamp : '');
+    const tags = metaTags(card, origin, valid ? code : '', valid ? stamp : '', valid ? unit : '');
 
     let html;
     try {
