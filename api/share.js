@@ -5,10 +5,14 @@ import { SHARE_CODE } from '../timer-model.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 
-function metaTags(card, origin, code) {
-    const page = code ? `${origin}/s/${code}` : `${origin}/`;
-    // Bucket by minute so chat apps that cache by URL still refresh a running timer's image.
-    const image = `${origin}/api/og?${new URLSearchParams({ ...(code ? { code } : {}), v: String(Math.floor(Date.now() / 60000)) })}`;
+// The share's stamp (?t=, see shareUrl in main.js). The preview's own address keeps it, so apps
+// that file previews under og:url also treat each share as new.
+const STAMP = /^[0-9a-z]{1,10}$/;
+
+function metaTags(card, origin, code, stamp) {
+    const page = code ? `${origin}/s/${code}${stamp ? `?t=${stamp}` : ''}` : `${origin}/`;
+    // A new image address every second, so a preview fetched at any moment shows that moment.
+    const image = `${origin}/api/og?${new URLSearchParams({ ...(code ? { code } : {}), v: String(Math.floor(Date.now() / 1000)) })}`;
     const title = card === DEFAULT_CARD ? 'Online Timer | 웹 타이머' : `${card.title} · ${card.status}`;
     return [
         `<title>${escape(title)}</title>`,
@@ -55,11 +59,13 @@ async function appPage(origin) {
 
 export async function GET(request) {
     const origin = requestOrigin(request);
-    const code = new URL(request.url).searchParams.get('code') ?? '';
+    const params = new URL(request.url).searchParams;
+    const code = params.get('code') ?? '';
+    const stamp = STAMP.test(params.get('t') ?? '') ? params.get('t') : '';
     const valid = SHARE_CODE.test(code);
     const loaded = valid ? await loadCard(code, origin).catch(() => null) : null;
     const card = loaded || DEFAULT_CARD;
-    const tags = metaTags(card, origin, valid ? code : '');
+    const tags = metaTags(card, origin, valid ? code : '', valid ? stamp : '');
 
     let html;
     try {
@@ -72,7 +78,7 @@ export async function GET(request) {
     }
     // A live timer's page changes as it runs; a code that is malformed or unknown never will, so
     // repeats of it are answered from the CDN without running this function.
-    const cache = loaded ? 'public, max-age=0, s-maxage=30, stale-while-revalidate=300'
+    const cache = loaded ? 'public, max-age=0, s-maxage=1'
         : valid ? 'public, max-age=0, s-maxage=60, stale-while-revalidate=300'
         : 'public, max-age=0, s-maxage=86400, stale-while-revalidate=86400';
     return new Response(html, {

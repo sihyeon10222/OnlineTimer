@@ -173,3 +173,41 @@ test('the write functions refuse a malformed destination before reaching the dat
     assert.equal(response.status, 400);
     assert.deepEqual(await response.json(), { error: 'invalid' });
 });
+
+test('a shared link keeps its stamp in the preview address, so each share is a new preview', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error('offline'); };
+    try {
+        const { GET } = await import('../api/share.js');
+        const code = 'A'.repeat(22);
+        const page = async query => (await GET(new Request(`https://timer.test/api/share?${query}`))).text();
+        assert.match(await page(`code=${code}&t=mhq3k2`), new RegExp(`og:url" content="https://timer.test/s/${code}\\?t=mhq3k2"`));
+        // No stamp, or one that is not a stamp: the plain address.
+        assert.match(await page(`code=${code}`), new RegExp(`og:url" content="https://timer.test/s/${code}"`));
+        assert.match(await page(`code=${code}&t=%22%3E%3Cx`), new RegExp(`og:url" content="https://timer.test/s/${code}"`));
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+});
+
+test('the preview image is drawn for the current second, and a stale address is sent there', async () => {
+    const { GET } = await import('../api/og.js');
+    const code = 'A'.repeat(22);
+    const before = Math.floor(Date.now() / 1000);
+    const response = await GET(new Request(`https://timer.test/api/og?code=${code}&v=${before - 3600}`));
+    assert.equal(response.status, 302);
+    const v = Number(new URL(response.headers.get('location'), 'https://timer.test').searchParams.get('v'));
+    assert.ok(v >= before && v <= Math.floor(Date.now() / 1000));
+    assert.match(response.headers.get('cache-control'), /s-maxage=1\b/);
+
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error('offline'); };
+    try {
+        const { GET: page } = await import('../api/share.js');
+        const html = await (await page(new Request(`https://timer.test/api/share?code=${code}`))).text();
+        const image = Number(html.match(/og:image" content="[^"]*v=(\d+)/)[1]);
+        assert.ok(Math.abs(image - Math.floor(Date.now() / 1000)) <= 1);
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+});

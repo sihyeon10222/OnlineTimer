@@ -328,7 +328,11 @@ function showShortAddress(current) {
     if (session !== current || !current.isLive || !current.viewShare) return;
     const path = `/s/${current.viewShare}`;
     if (window.location.pathname === path && !window.location.hash) return;
-    history.replaceState(history.state, '', `${path}${window.location.search}`);
+    // The share stamp (?t=, see shareUrl) only matters to link previews; the address drops it.
+    const search = new URLSearchParams(window.location.search);
+    search.delete('t');
+    const query = search.toString();
+    history.replaceState(history.state, '', `${path}${query ? `?${query}` : ''}`);
     lastRoute = currentRoute();
 }
 
@@ -585,6 +589,8 @@ function renderControls(current, reading) {
     el('edit-timer-btn').classList.toggle('secondary-btn', !deadline);
     setText(el('edit-label'), `${timer && !isCountdown(timer) ? '스톱워치' : '타이머'} 수정하기`);
     for (const id of ['reset-btn', 'restart-btn', 'toggle-btn', 'edit-timer-btn']) el(id).disabled = disabled;
+    // Next to start and pause, always in place; there is nothing to clear before the first start.
+    el('reset-btn').disabled = disabled || !reading || reading.status === 'ready';
     const toggling = reading?.status === 'running';
     const toggle = el('toggle-btn');
     toggle.dataset.command = toggling ? 'pause' : 'start';
@@ -644,8 +650,31 @@ const clockFitObserver = new ResizeObserver(() => {
         if (fit > 0 && !(Math.abs(fit - previous) < 0.1)) {
             clock.style.setProperty('--clock-fit-size', `${fit}px`);
         }
+        placeNameOverClock(display, clock);
     });
 });
+
+// In fullscreen the digits sit in the middle of a tall area; the name comes down from the top to
+// just above them. Measured from layout (offsetTop/offsetHeight), so the tilt does not move it.
+function placeNameOverClock(display, clock) {
+    const heading = document.querySelector('.timer-heading');
+    const page = el('timer-view');
+    if (document.fullscreenElement !== el('app') || !heading.checkVisibility()) {
+        heading.style.removeProperty('--name-drop');
+        return;
+    }
+    const drop = parseFloat(heading.style.getPropertyValue('--name-drop')) || 0;
+    const nameBottom = heading.offsetTop - drop + heading.offsetHeight;
+    // The digits' own top, below the empty part of their line (they are about .72em tall).
+    const size = parseFloat(getComputedStyle(clock).fontSize);
+    const digitsTop = display.getBoundingClientRect().top - page.getBoundingClientRect().top
+        + (display.clientHeight - clock.offsetHeight) / 2 + Math.max(0, (clock.offsetHeight - size * 0.72) / 2);
+    // A clear breath between name and digits (about a third of a digit), but never more than half
+    // of the room, so the name does not drift back up to the edge.
+    const room = digitsTop - nameBottom;
+    const gap = Math.min(Math.max(28, size * 0.3), room / 2);
+    heading.style.setProperty('--name-drop', `${Math.max(0, Math.round(room - gap))}px`);
+}
 
 // Reels spin up only the first time this timer's clock appears; later changes roll quietly.
 function reelOptions(current) {
@@ -1141,9 +1170,16 @@ function handleAlarm(current, reading) {
 }
 
 function shareUrl(hash) {
-    // Short links use a path (/s/CODE) so link previews can read which timer is shared.
+    // Short links use a path (/s/CODE) so link previews can read which timer is shared. Chat apps
+    // keep a link's preview for days by its exact address, so each share gets its own stamp
+    // (?t=, the second it was made): every share is a new address and gets a fresh preview.
+    // The app ignores it (currentRoute reads only the path).
     const code = parseShareHash(hash);
-    if (code) return new URL(`/s/${code}`, window.location.origin).href;
+    if (code) {
+        const url = new URL(`/s/${code}`, window.location.origin);
+        url.searchParams.set('t', Math.floor(Date.now() / 1000).toString(36));
+        return url.href;
+    }
     const url = new URL('/', window.location.origin);
     url.hash = hash;
     return url.href;
@@ -1688,6 +1724,16 @@ for (const id of ['control-pin-input', 'unlock-pin', 'new-pin']) {
         if (digits !== event.target.value) event.target.value = digits;
     });
 }
+// F opens and closes fullscreen on a timer, like a video player (KeyF, so a Korean keyboard
+// layout's ㄹ works too). Not while typing, with a modifier held, or with a dialog open.
+document.addEventListener('keydown', event => {
+    if (event.code !== 'KeyF' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    if (el('timer-view').classList.contains('hidden') || el('fullscreen-btn').classList.contains('hidden')
+        || document.querySelector('.dialog[open]')) return;
+    event.preventDefault();
+    el('fullscreen-btn').click();
+});
 el('fullscreen-btn').onclick = async () => {
     try {
         if (document.fullscreenElement) await document.exitFullscreen();
@@ -1700,6 +1746,7 @@ document.addEventListener('fullscreenchange', () => {
     const fullscreen = document.fullscreenElement === el('app');
     el('fullscreen-icon').setAttribute('href', fullscreen ? '#icon-minimize' : '#icon-maximize');
     setActionLabel('fullscreen-btn', 'fullscreen-label', fullscreen ? '전체 화면 닫기' : '전체 화면');
+    scheduleCorner(); // only the theme button stays, over a new layout
 });
 el('alarm-btn').onclick = toggleAlarm;
 for (const mode of displayModes) {
@@ -1720,7 +1767,7 @@ el('help-btn').onclick = () => openGuide();
 // slides up to the nearest spot on the right edge where it covers nothing; only when no such
 // spot is on screen does it stay in the corner over the content. While you type on a touch
 // screen it steps aside.
-const CORNER_OBSTACLES = 'button, a[href], input, select, textarea, label, h1, h2, h3, p, li, #timer-display, .segmented';
+const CORNER_OBSTACLES = 'button, a[href], input, select, textarea, label, h1, h2, h3, p, li, #timer-display, .timer-clock, .segmented';
 const CORNER_GAP = 8;
 let cornerFrame = 0;
 let cornerLift = 0;
@@ -1729,6 +1776,8 @@ function cornerObstacles(corner, top, bottom) {
     const rects = [];
     for (const element of el('app').querySelectorAll(CORNER_OBSTACLES)) {
         if (corner.contains(element) || element.closest('dialog:not([open]), [popover]:not(:popover-open)')) continue;
+        // In fullscreen the display box fills the whole middle of the screen; only the digits count.
+        if (element.id === 'timer-display' && document.fullscreenElement) continue;
         const rect = element.getBoundingClientRect();
         if (!rect.width || !rect.height || rect.bottom < top || rect.top > bottom) continue;
         if (!element.checkVisibility({ visibilityProperty: true })) continue;

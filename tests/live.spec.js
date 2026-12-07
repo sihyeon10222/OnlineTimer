@@ -35,10 +35,11 @@ async function copiedShortLink(page, button, original) {
     await skipPinSuggestion(page);
     const read = () => page.evaluate(() => navigator.clipboard.readText());
     // Short links are paths so link previews can identify the timer.
-    await expect.poll(read).toMatch(/\/s\/[A-Za-z0-9_-]{22}$/);
+    await expect.poll(read).toMatch(/\/s\/[A-Za-z0-9_-]{22}\?t=[0-9a-z]+$/);
     const url = await read();
     expect(url.length).toBeLessThan(original.length);
-    expect(new URL(url).search).toBe('');
+    // Each share is stamped so chat apps fetch a fresh preview for it.
+    expect(new URL(url).search).toMatch(/^\?t=[0-9a-z]+$/);
     expect(new URL(url).hash).toBe('');
     return url;
 }
@@ -349,7 +350,7 @@ test('sharing a timer kept on this device moves it to the server first', async (
     await expect(liveStatus(page)).toHaveText('실시간 연결됨');
     await expect(label(page)).toContainText('일시정지');
     await expect(display(page)).toHaveText('00:00:1700');
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/s\/[A-Za-z0-9_-]{22}$/);
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/s\/[A-Za-z0-9_-]{22}\?t=[0-9a-z]+$/);
 
     const snapshot = new URL('#*,O0,,,,%ED%83%80%EC%9D%B4%EB%A8%B8', baseURL).href;
     await page.goto(snapshot);
@@ -434,14 +435,15 @@ test('sharing suggests a passcode once, and editing renames the timer everywhere
         await expect(creator.locator('#pin-dialog')).toBeVisible();
         await creator.locator('#new-pin').fill('2468');
         await creator.locator('#save-pin-btn').click();
-        await expect.poll(() => creator.evaluate(() => navigator.clipboard.readText())).toMatch(/\/s\/[A-Za-z0-9_-]{22}$/);
+        await expect.poll(() => creator.evaluate(() => navigator.clipboard.readText())).toMatch(/\/s\/[A-Za-z0-9_-]{22}\?t=[0-9a-z]+$/);
         const viewUrl = await creator.evaluate(() => navigator.clipboard.readText());
         // With a passcode set there is nothing to suggest.
         await creator.evaluate(() => navigator.clipboard.writeText(''));
         await creator.locator('#share-btn').click();
         await creator.locator('#share-link-btn').click();
         await expect(creator.locator('#share-pin-dialog')).toBeHidden();
-        await expect.poll(() => creator.evaluate(() => navigator.clipboard.readText())).toBe(viewUrl);
+        const sameTimer = text => text.replace(/\?t=[0-9a-z]+$/, '');
+        await expect.poll(async () => sameTimer(await creator.evaluate(() => navigator.clipboard.readText()))).toBe(sameTimer(viewUrl));
 
         const viewer = await other.newPage();
         await viewer.goto(viewUrl);
