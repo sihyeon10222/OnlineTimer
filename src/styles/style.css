@@ -1319,7 +1319,7 @@ input[type="date"].date-native {
 }
 
 /*
- * Between the list and a timer (main.js, routeChanged): the screens cross-fade and the timer's
+ * Between the list and a timer (app/router.js, routeChanged): the screens cross-fade and the timer's
  * name travels between its row and the heading.
  */
 html.route-moving::view-transition-old(root) {
@@ -1349,7 +1349,7 @@ html.route-moving::view-transition-new(root) {
    (red stays red): on this black-and-white page that is the other theme, to within a few shades.
    It shows through a growing, soft-edged circle centred on the theme button: a radial-gradient
    mask whose size and position are animated from a zero-size circle at the button. The page
-   under it is the page itself, still running. When the circle covers everything, main.js puts
+   under it is the page itself, still running. When the circle covers everything, theme.js puts
    the real theme in place and removes the pane. All lengths are pixels (see the note on Safari
    and mixed units in docs/DEVELOPMENT.md). */
 .theme-ink {
@@ -1402,7 +1402,7 @@ html.theme-fading *::after {
 }
 
 /* Help + theme: a small vertical pair, ? above the theme button, in the bottom-right corner of
-   what you can actually see. main.js keeps --corner-right/--corner-bottom in step with the
+   what you can actually see. corner-actions.js keeps --corner-right/--corner-bottom in step with the
    visual viewport (on-screen keyboard, pinch zoom, browser bars), so the pair never ends up off
    screen and never needs scrolling to reach. */
 .corner-actions {
@@ -1412,7 +1412,7 @@ html.theme-fading *::after {
     inset-block-end: calc(var(--corner-bottom, 0px) + max(1rem, env(safe-area-inset-bottom)));
     display: grid;
     gap: .25rem;
-    /* Lifted by main.js to the nearest free spot when something is under the corner. */
+    /* Lifted by corner-actions.js to the nearest free spot when something is under the corner. */
     transform: translateY(calc(-1 * var(--corner-lift, 0px)));
     transition: opacity var(--motion-micro) var(--ease-out), transform var(--motion-dropdown) var(--ease-spring);
 }

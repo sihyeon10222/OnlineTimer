@@ -53,7 +53,7 @@ function startingSlide() {
 
 let clockPreview = null;
 
-// preview: how the clock hint shows units on the timer screen (from main.js).
+// preview: how the clock hint shows units on the timer screen (clockPreview in features/timer/clock.js).
 export function openGuide(preview) {
     clockPreview = preview ?? null;
     const timerOpen = !document.getElementById('timer-view').classList.contains('hidden');

@@ -1,6 +1,6 @@
 import { ConvexClient, ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
-import { ACCESS_KEY, ROOM_ID, SHARE_CODE, randomHex } from '../../shared/timer-model.js';
+import { randomHex } from '../../shared/timer-model.js';
 import { askHuman } from './captcha.js';
 
 const api = {
@@ -26,28 +26,6 @@ function http() {
         fetch: (input, options) => fetch(input, { ...options, signal: AbortSignal.timeout(8000) })
     });
     return httpClient;
-}
-
-export function parseLiveHash(hash) {
-    const [, prefix, roomId, role, key, ...extra] = hash.split('/');
-    if (prefix !== 'live' || !ROOM_ID.test(roomId ?? '') || extra.length) return null;
-    if (role === undefined) return { roomId, role: 'view' };
-    if ((role === 'control' || role === 'manage') && ACCESS_KEY.test(key ?? '')) return { roomId, role, key };
-    return null;
-}
-
-export function liveHash(roomId, role, key) {
-    const view = `#/live/${roomId}`;
-    return key ? `${view}/${role}/${key}` : view;
-}
-
-export function shareHash(code) {
-    return `#s/${code}`;
-}
-
-export function parseShareHash(hash) {
-    const code = hash.slice(3);
-    return hash.startsWith('#s/') && SHARE_CODE.test(code) ? code : null;
 }
 
 // Every write goes through the site's own functions: /api/gate for new rows (new timers and

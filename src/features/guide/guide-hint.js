@@ -234,7 +234,7 @@ export function stopClockHint() {
     clockActive?.();
 }
 
-// preview: { clock(), mode(), show(mode) } from main.js.
+// preview: { clock(), mode(), show(mode) } (clockPreview in features/timer/clock.js).
 export function playClockHint(preview, { force = false } = {}) {
     if (clockActive) return false;
     const clock = preview.clock();

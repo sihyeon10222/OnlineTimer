@@ -82,7 +82,7 @@ function setupCalendar(input) {
         trigger.setAttribute('aria-label', `날짜: ${date ? fullLabel.format(date) : '선택 안 함'}. 바꾸려면 누르세요.`);
     }
 
-    // main.js writes `.value` directly; keep the trigger label in step with it.
+    // lib/date-fields.js writes `.value` directly; keep the trigger label in step with it.
     const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
     Object.defineProperty(input, 'value', {
         configurable: true,

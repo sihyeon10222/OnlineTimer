@@ -69,7 +69,7 @@ function syncToggle(toggle) {
 
 for (const toggle of document.querySelectorAll('.ampm-toggle')) {
     syncToggle(toggle);
-    // main.js writes the value directly when it fills a date; keep the label in step.
+    // lib/date-fields.js writes the value directly when it fills a date; keep the label in step.
     new MutationObserver(() => syncToggle(toggle)).observe(toggle, { attributes: true, attributeFilter: ['value'] });
     toggle.addEventListener('click', () => {
         toggle.value = toggle.value === 'PM' ? 'AM' : 'PM';

@@ -5,7 +5,7 @@ import { SHARE_CODE } from '../shared/timer-model.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 
-// The share's stamp (?t=, see shareUrl in main.js). The preview's own address keeps it, so apps
+// The share's stamp (?t=, see shareUrl in src/features/timer/share.js). The preview's own address keeps it, so apps
 // that file previews under og:url also treat each share as new.
 const STAMP = /^[0-9a-z]{1,10}$/;
 
@@ -13,7 +13,7 @@ function metaTags(card, origin, code, stamp, unit) {
     const query = new URLSearchParams({ ...(stamp ? { t: stamp } : {}), ...(unit ? { u: unit } : {}) }).toString();
     const page = code ? `${origin}/s/${code}${query ? `?${query}` : ''}` : `${origin}/`;
     // A new image address every second, so a preview fetched at any moment shows that moment,
-    // in the display unit the sharer had chosen (?u=, see shareUrl in main.js).
+    // in the display unit the sharer had chosen (?u=, see shareUrl in src/features/timer/share.js).
     const image = `${origin}/api/og?${new URLSearchParams({ ...(code ? { code } : {}), ...(code && unit ? { u: unit } : {}), v: String(Math.floor(Date.now() / 1000)) })}`;
     const title = card === DEFAULT_CARD ? 'Online Timer | 웹 타이머' : `${card.title} · ${card.status}`;
     return [
