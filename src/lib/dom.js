@@ -18,3 +18,10 @@ export function motionTiming(element, duration, easing = '--ease-out') {
 }
 
 export const touchDevice = matchMedia('(pointer: coarse)');
+
+// The easing curves are fixed tokens on :root (style.css): each is read once, when first used.
+const easings = new Map();
+export function easing(name) {
+    if (!easings.has(name)) easings.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'ease-out');
+    return easings.get(name);
+}

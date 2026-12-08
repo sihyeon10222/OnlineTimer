@@ -16,12 +16,12 @@ const touched = new Map(); // control → { since, timer }
 // that hovers, and a finger must not leave a control looking hovered after a tap.
 const root = document.documentElement;
 const hoverDevice = matchMedia('(hover: hover)');
-const setHover = on => root.toggleAttribute('data-hover', on);
+let hovered;
+const setHover = on => {
+    if (on !== hovered) root.toggleAttribute('data-hover', hovered = on);
+};
 setHover(hoverDevice.matches);
 hoverDevice.addEventListener('change', () => setHover(hoverDevice.matches));
-document.addEventListener('pointermove', event => {
-    if (event.pointerType === 'mouse' || (event.pointerType === 'pen' && event.buttons === 0)) setHover(true);
-}, { passive: true });
 document.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch') setHover(false);
 }, { passive: true });
@@ -55,6 +55,8 @@ const releaseAll = () => {
 };
 
 document.addEventListener('pointermove', event => {
+    const hovering = event.pointerType === 'mouse' || (event.pointerType === 'pen' && event.buttons === 0);
+    if (hovering) setHover(true);
     // A mouse moving with no button held: any press has ended, even one let go outside the
     // window, where its release was never reported here.
     if (touched.size && (event.pointerType === 'mouse' || event.pointerType === 'pen') && event.buttons === 0) releaseAll();

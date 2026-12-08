@@ -117,10 +117,19 @@ function draw(reel, position) {
     }
     const speed = Math.abs(position - (reel.reelPos ?? position));
     reel.reelPos = position;
-    reel.style.setProperty('--f', fraction.toFixed(4));
-    reel.style.setProperty('--upper', presence(fraction).toFixed(3));
-    reel.style.setProperty('--lower', presence(1 - fraction).toFixed(3));
-    reel.style.setProperty('--blur', `${Math.min(MAX_BLUR, speed * 0.03).toFixed(4)}em`);
+    setVar(reel, '--f', fraction.toFixed(4));
+    setVar(reel, '--upper', presence(fraction).toFixed(3));
+    setVar(reel, '--lower', presence(1 - fraction).toFixed(3));
+    setVar(reel, '--blur', `${Math.min(MAX_BLUR, speed * 0.03).toFixed(4)}em`);
+}
+
+// A frame often leaves some of these as they were (a digit stays whole for most of a roll):
+// write only the ones that change.
+function setVar(reel, name, value) {
+    const vars = reel.reelVars ??= {};
+    if (vars[name] === value) return;
+    vars[name] = value;
+    reel.style.setProperty(name, value);
 }
 
 // One frame loop drives every moving reel and stops when none are left.
@@ -140,7 +149,7 @@ function step(now) {
             reel.reelSpan = null;
             moving.delete(reel);
             draw(reel, motion.path.at(-1));
-            reel.style.setProperty('--blur', '0em');
+            setVar(reel, '--blur', '0em');
         } else {
             draw(reel, along(motion.path, elapsed / motion.duration));
         }
@@ -154,7 +163,7 @@ function run(reel, path, duration) {
         reel.reelSpan = null;
         moving.delete(reel);
         draw(reel, path.at(-1));
-        reel.style.setProperty('--blur', '0em');
+        setVar(reel, '--blur', '0em');
         return;
     }
     // The rows between where this roll starts (possibly mid-roll) and the digit it lands on.

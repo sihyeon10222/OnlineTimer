@@ -1,6 +1,7 @@
 // Time fields: type as before, or roll values with the wheel, a vertical drag or the arrow keys.
 // Hours typed in 24-hour form switch the AM/PM toggle on their own.
 
+import { easing } from '../../lib/dom.js';
 import { setReels } from '../../ui/reels.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -20,7 +21,7 @@ function roll(element, direction) {
     element.animate([
         { transform: `translateY(${direction * 38}%)`, opacity: 0 },
         { transform: 'none', opacity: 1 }
-    ], { duration: 320, easing: getComputedStyle(element).getPropertyValue('--ease-bounce').trim() || 'ease-out' });
+    ], { duration: 320, easing: easing('--ease-bounce') });
 }
 
 function setPeriod(toggle, value) {
@@ -114,10 +115,13 @@ document.addEventListener('keydown', event => {
 // wheel turns (40 to 120 pixels and more). Cutting that into fixed-size steps gave one step for
 // some notches and two for others. So an event of at least a step's size is one notch, one step;
 // smaller events (a trackpad's smooth stream) add up, and every full step's worth moves one.
+//
+// The listener sits on the time fields' own groups, not the document: it has to be able to stop
+// the page from scrolling, and a blocking listener on the document would hold up every scroll.
 let wheelInput;
 let wheelTotal = 0;
 let wheelReset;
-document.addEventListener('wheel', event => {
+function wheel(event) {
     const input = event.target.closest?.(FIELD);
     if (!input || input.disabled) return;
     event.preventDefault();
@@ -138,7 +142,8 @@ document.addEventListener('wheel', event => {
     }
     clearTimeout(wheelReset);
     wheelReset = setTimeout(() => { wheelTotal = 0; }, 180);
-}, { passive: false });
+}
+for (const group of document.querySelectorAll('.time-inputs')) group.addEventListener('wheel', wheel, { passive: false });
 
 // Vertical drag (touch or mouse): dragging up raises the value; a plain tap still opens the keyboard.
 document.addEventListener('pointerdown', event => {
@@ -204,15 +209,16 @@ function syncDial(input, flourish) {
 
 // Long hours (e.g. 1,234) need room: each field gets width in proportion to its digits and
 // the digits shrink together so the whole dial still fits on one line.
+// Each step reaches here twice (the value, then its input event): write only when a count changes.
 function fitDial(dial) {
     if (!dial) return;
-    let total = 0;
-    for (const field of dial.querySelectorAll('input')) {
-        const chars = Math.max(2, String(Number(field.value) || 0).length);
-        field.closest('.number-field').style.setProperty('--chars', chars);
-        total += chars;
-    }
-    dial.style.setProperty('--dial-chars', total);
+    const fields = [...dial.querySelectorAll('input')];
+    const chars = fields.map(field => Math.max(2, String(Number(field.value) || 0).length));
+    const key = chars.join();
+    if (dial.dialChars === key) return;
+    dial.dialChars = key;
+    fields.forEach((field, index) => field.closest('.number-field').style.setProperty('--chars', chars[index]));
+    dial.style.setProperty('--dial-chars', chars.reduce((sum, count) => sum + count, 0));
 }
 
 const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
