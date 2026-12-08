@@ -27,9 +27,14 @@ let frame;
 let last = 0;
 let follow = FOLLOW;
 
+// Written on <html>, so every write restyles the page: skip the ones that change nothing (the
+// last frames of an ease round to the same value).
+const written = { x: '', y: '' };
 function write() {
-    root.style.setProperty('--tilt-x', shown.x.toFixed(3));
-    root.style.setProperty('--tilt-y', shown.y.toFixed(3));
+    const x = shown.x.toFixed(3);
+    const y = shown.y.toFixed(3);
+    if (x !== written.x) root.style.setProperty('--tilt-x', written.x = x);
+    if (y !== written.y) root.style.setProperty('--tilt-y', written.y = y);
 }
 
 function step(time) {
@@ -55,21 +60,42 @@ function aim(x, y, speed = FOLLOW) {
 }
 
 // Mouse: the position in the window, from its centre. Touches do not tilt (the hand does).
+// The window's size is kept from its resize events rather than read on every move.
 let lastMouse = -Infinity;
-let mouseStill;
+let viewport = { width: innerWidth, height: innerHeight };
+window.addEventListener('resize', () => { viewport = { width: innerWidth, height: innerHeight }; }, { passive: true });
+
+// One timer watches for the mouse coming to rest: it wakes STILL after the first move, and
+// again for whatever is left until STILL has passed since the latest one.
+let movedAt = 0;
+let stillTimer;
+function checkStill() {
+    const idle = performance.now() - movedAt;
+    if (idle < STILL) {
+        stillTimer = setTimeout(checkStill, STILL - idle);
+        return;
+    }
+    stillTimer = undefined;
+    aim(0, 0, RETURN);
+}
+function stopStill() {
+    clearTimeout(stillTimer);
+    stillTimer = undefined;
+}
+
 const hovering = event => event.pointerType === 'mouse' || (event.pointerType === 'pen' && event.buttons === 0);
 window.addEventListener('pointermove', event => {
     if (!hovering(event)) return;
     lastMouse = event.timeStamp;
-    aim(event.clientX / innerWidth * 2 - 1, event.clientY / innerHeight * 2 - 1);
-    clearTimeout(mouseStill);
-    mouseStill = setTimeout(() => aim(0, 0, RETURN), STILL);
+    movedAt = performance.now();
+    aim(event.clientX / viewport.width * 2 - 1, event.clientY / viewport.height * 2 - 1);
+    stillTimer ??= setTimeout(checkStill, STILL);
 }, { passive: true });
 // The mouse left the window, or the pencil was lifted away from the screen: back to facing
 // straight ahead.
 root.addEventListener('pointerleave', event => {
     if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
-    clearTimeout(mouseStill);
+    stopStill();
     aim(0, 0);
 });
 

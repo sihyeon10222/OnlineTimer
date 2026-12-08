@@ -1,8 +1,6 @@
 // /api/og?code=CODE: the link-preview image. Same look as the app: plain white, the time large.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import satori from 'satori';
-import { Resvg } from '@resvg/resvg-js';
 import { DEFAULT_CARD, UNITS, loadCard, requestOrigin } from './_lib/timer-card.js';
 import { SHARE_CODE } from '../shared/timer-model.js';
 
@@ -10,6 +8,19 @@ const root = process.cwd();
 const plexDir = join(root, 'node_modules/@fontsource/ibm-plex-sans-kr');
 const digitsFile = join(root, 'node_modules/@fontsource/archivo-narrow/files/archivo-narrow-latin-600-normal.woff');
 const tones = { ink: '#000000', muted: '#8a8a8a', danger: '#d92d20' };
+
+// Font files are read once per instance and the same buffers handed to every render: the
+// renderer keeps what it parsed from a buffer, so a warm instance never parses a font twice.
+const fontFiles = new Map();
+const fontFile = path => {
+    if (!fontFiles.has(path)) fontFiles.set(path, readFile(path).catch(error => { fontFiles.delete(path); throw error; }));
+    return fontFiles.get(path);
+};
+
+// The renderer is loaded on the first render, not for the redirects that never draw.
+let renderer;
+const loadRenderer = () => (renderer ??= Promise.all([import('satori'), import('@resvg/resvg-js')])
+    .then(([{ default: satori }, { Resvg }]) => ({ satori, Resvg })));
 
 let plexRanges;
 // Korean is split into ~95 unicode-range subsets; load only the ones this card's text needs.
@@ -30,7 +41,7 @@ async function plexFonts(text) {
     // across requests); the text lists them all so every glyph finds its file.
     return Promise.all(files.map(async ({ file }) => ({
         name: `Plex ${file.replace(/^ibm-plex-sans-kr-|-600-normal\.woff$/g, '')}`,
-        weight: 600, style: 'normal', data: await readFile(join(plexDir, 'files', file))
+        weight: 600, style: 'normal', data: await fontFile(join(plexDir, 'files', file))
     })));
 }
 
@@ -76,7 +87,7 @@ export async function GET(request) {
     if (!card) return redirect('/api/og', 300);
     const status = card === DEFAULT_CARD ? card.status : `${card.kind} · ${card.status}`;
     const text = `${card.title}${status}Online Timer일분초`;
-    const [digits, plex] = await Promise.all([readFile(digitsFile), plexFonts(`${text}${new URL(origin).host}`)]);
+    const [digits, plex, { satori, Resvg }] = await Promise.all([fontFile(digitsFile), plexFonts(`${text}${new URL(origin).host}`), loadRenderer()]);
     const ui = plex.map(font => `'${font.name}'`).join(', ');
     const width = 1040;
 
@@ -106,7 +117,8 @@ export async function GET(request) {
         height: 630,
         fonts: [...plex, { name: 'Archivo Narrow Digits', weight: 600, style: 'normal', data: digits }]
     });
-    const png = new Resvg(svg, { fitTo: { mode: 'width', value: 1200 } }).render().asPng();
+    // The text is already drawn as outlines in the SVG: no fonts to look up on the system.
+    const png = new Resvg(svg, { fitTo: { mode: 'width', value: 1200 }, font: { loadSystemFonts: false } }).render().asPng();
     return new Response(png, {
         headers: {
             'content-type': 'image/png',

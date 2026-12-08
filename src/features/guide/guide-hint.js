@@ -43,7 +43,11 @@ function claimShow(key, sessionKey, force) {
     return true;
 }
 
+// Every wheel notch and drag step says so: only the first one needs to reach storage.
+const learnedNow = new Set();
 function markLearned(key) {
+    if (learnedNow.has(key)) return;
+    learnedNow.add(key);
     const state = readState(key);
     if (state && !state.learned) writeState({ ...state, learned: true }, key);
 }
@@ -257,7 +261,10 @@ export function playClockHint(preview, { force = false } = {}) {
     face.append(ring, hint, caption);
 
     // Everything is placed from the digits' box inside the face (the digits change width with
-    // the unit, so the ring follows them after each tap).
+    // the unit, so the ring follows them after each tap). The positions are written on the hint's
+    // own elements, and only when they move, so the digits beside them are not restyled.
+    const units = face.querySelector('.display-mode-container');
+    let placed = '';
     const place = () => {
         const digits = preview.clock();
         if (!digits) return;
@@ -267,17 +274,20 @@ export function playClockHint(preview, { force = false } = {}) {
         const glyphTop = rect.top + (rect.height - size * 0.72) / 2 - box.top;
         const glyphHeight = size * 0.72;
         const pad = Math.max(8, size * 0.12);
-        Object.assign(ring.style, {
-            left: `${rect.left - box.left - pad}px`, top: `${glyphTop - pad}px`,
-            width: `${rect.width + 2 * pad}px`, height: `${glyphHeight + 2 * pad}px`
-        });
-        face.style.setProperty('--clock-hint-x', `${rect.left - box.left + rect.width / 2}px`);
-        face.style.setProperty('--clock-hint-y', `${glyphTop + glyphHeight * 0.55}px`);
         // The caption goes under the digits, or under the unit buttons when they show, so you
         // can watch those change along with the taps.
-        const units = face.querySelector('.display-mode-container');
         const below = units?.checkVisibility() ? units.getBoundingClientRect().bottom - box.top : glyphTop + glyphHeight + pad;
-        face.style.setProperty('--clock-hint-bottom', `${below}px`);
+        const left = rect.left - box.left;
+        const where = [left, glyphTop, rect.width, glyphHeight, pad, below].join();
+        if (where === placed) return;
+        placed = where;
+        Object.assign(ring.style, {
+            left: `${left - pad}px`, top: `${glyphTop - pad}px`,
+            width: `${rect.width + 2 * pad}px`, height: `${glyphHeight + 2 * pad}px`
+        });
+        hint.style.setProperty('--clock-hint-x', `${left + rect.width / 2}px`);
+        hint.style.setProperty('--clock-hint-y', `${glyphTop + glyphHeight * 0.55}px`);
+        caption.style.setProperty('--clock-hint-bottom', `${below}px`);
     };
     // The digits re-fit over a few frames after each change of unit: follow them while it plays.
     let frame = 0;
@@ -354,7 +364,6 @@ export function playClockHint(preview, { force = false } = {}) {
         hint.remove();
         ring.remove();
         caption.remove();
-        for (const name of ['--clock-hint-x', '--clock-hint-y', '--clock-hint-bottom']) face.style.removeProperty(name);
         clockActive = null;
     };
     // Anything you do takes over at once: your unit comes back and the hint fades out fast.

@@ -2,6 +2,8 @@
 // The real <input type="date"> stays in the DOM (visually hidden) and keeps the value,
 // so existing code that reads or writes `.value` is unchanged.
 
+import { easing } from '../../lib/dom.js';
+
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const dayLabel = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' });
@@ -120,7 +122,7 @@ function setupCalendar(input) {
             grid.animate([
                 { transform: `translateX(${direction * 2.5}rem)`, opacity: 0 },
                 { transform: 'none', opacity: 1 }
-            ], { duration: 420, easing: getComputedStyle(popover).getPropertyValue('--ease-spring').trim() || 'ease-out' });
+            ], { duration: 420, easing: easing('--ease-spring') });
         }
     }
 
@@ -145,7 +147,7 @@ function setupCalendar(input) {
         trigger.focus({ preventScroll: true });
         if (!reducedMotion.matches) {
             triggerLabel.animate([{ transform: 'translateY(.35em)', opacity: 0 }, { transform: 'none', opacity: 1 }],
-                { duration: 360, easing: getComputedStyle(trigger).getPropertyValue('--ease-bounce').trim() || 'ease-out' });
+                { duration: 360, easing: easing('--ease-bounce') });
         }
     }
 

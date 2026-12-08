@@ -41,7 +41,19 @@ function go(target, { instant = false } = {}) {
     dots.forEach((dot, i) => dot.setAttribute('aria-selected', i === index));
     prev.disabled = index === 0;
     next.textContent = index === slides.length - 1 ? '시작하기' : '다음';
+    if (instant || reducedMotion.matches) pauseHidden();
 }
+
+// The scenes loop forever: those on slides out of view stop once their slide has moved away
+// (a paused scene keeps its frame, and starts over when its slide comes back, see go).
+function pauseHidden() {
+    slides.forEach((slide, i) => {
+        if (i !== index) for (const scene of slide.querySelectorAll('.scene.is-playing')) scene.classList.remove('is-playing');
+    });
+}
+track.addEventListener('transitionend', event => {
+    if (event.target === track && event.propertyName === 'transform') pauseHidden();
+});
 
 // Which slide helps most right now.
 function startingSlide() {
@@ -103,4 +115,3 @@ document.getElementById('guide-replay-clock-hint').addEventListener('click', () 
     if (clockPreview) setTimeout(() => playClockHint(clockPreview, { force: true }), 350);
 });
 
-go(0, { instant: true });

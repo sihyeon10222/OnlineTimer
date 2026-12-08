@@ -55,18 +55,17 @@ function hashPin(roomId, pin) {
 async function matchingTimer(ctx, { roomId, key }) {
     if (!ROOM_ID.test(roomId)) return null;
     if (SHARE_CODE.test(key)) {
-        const link = await shareByHash(ctx, await hashKey(key));
+        const [link, timer] = await Promise.all([hashKey(key).then(codeHash => shareByHash(ctx, codeHash)), findTimer(ctx, roomId)]);
         const target = link?.target;
         if (target?.roomId !== roomId || (target.role !== 'control' && target.role !== 'manage')) return null;
-        const timer = await findTimer(ctx, roomId);
         // Grants issued for a passcode end when the passcode is changed or removed.
         if (timer && target.pinVersion !== undefined && target.pinVersion !== timer.pinVersion) return null;
         return timer;
     }
 
     if (!ACCESS_KEY.test(key)) return null;
-    const timer = await findTimer(ctx, roomId);
-    return timer && timer.accessHash === await hashKey(key) ? timer : null;
+    const [timer, accessHash] = await Promise.all([findTimer(ctx, roomId), hashKey(key)]);
+    return timer && timer.accessHash === accessHash ? timer : null;
 }
 
 function privateRole(timer) {
@@ -129,11 +128,35 @@ export const resolveShare = query({
     }
 });
 
+async function readTimer(ctx, roomId) {
+    const timer = ROOM_ID.test(roomId) ? await findTimer(ctx, roomId) : null;
+    return timer ? clientTimer(timer) : null;
+}
+
 export const get = query({
     args: { roomId: v.string() },
-    handler: async (ctx, { roomId }) => {
-        const timer = ROOM_ID.test(roomId) ? await findTimer(ctx, roomId) : null;
-        return timer ? clientTimer(timer) : null;
+    handler: (ctx, { roomId }) => readTimer(ctx, roomId)
+});
+
+// The saved list asks after all its server timers in one question (it shows at most this many).
+const MANY_LIMIT = 20;
+export const getMany = query({
+    args: { roomIds: v.array(v.string()) },
+    handler: (ctx, { roomIds }) => {
+        if (roomIds.length > MANY_LIMIT) throw new ConvexError('invalid');
+        return Promise.all(roomIds.map(roomId => readTimer(ctx, roomId)));
+    }
+});
+
+// Link previews: where a short link leads and, for a live timer, the timer itself, in one
+// question. Nothing here that resolveShare and get do not already answer.
+export const card = query({
+    args: { code: v.string() },
+    handler: async (ctx, { code }) => {
+        if (!SHARE_CODE.test(code)) return null;
+        const target = (await shareByHash(ctx, await hashKey(code)))?.target;
+        if (!target) return null;
+        return { target, timer: target.role === 'snapshot' ? null : await readTimer(ctx, target.roomId) };
     }
 });
 
@@ -217,8 +240,7 @@ export const create = mutation({
             || /\p{Cc}/u.test(name)) throw new ConvexError('invalid');
         if (pin !== undefined && !CONTROL_PIN.test(pin)) throw new ConvexError('invalidPin');
 
-        const accessHash = await hashKey(key);
-        const previous = await findTimer(ctx, roomId);
+        const [accessHash, previous] = await Promise.all([hashKey(key), findTimer(ctx, roomId)]);
         if (previous) {
             if (previous.accessHash !== accessHash) throw new ConvexError('collision');
             return clientTimer(previous);
@@ -365,12 +387,11 @@ export const remove = mutation({
             return { removed: false };
         }
         await consume(ctx, 'owner', roomId);
-        for (const name of ROOM_LIMITS) {
-            const row = await ctx.db.query('rateLimits').withIndex('by_key', index => index.eq('key', `${name}:${roomId}`)).unique();
-            if (row) await ctx.db.delete(row._id);
-        }
-        const links = await ctx.db.query('shareLinks').withIndex('by_room', index => index.eq('target.roomId', roomId)).collect();
-        for (const link of links) await ctx.db.delete(link._id);
+        const [limits, links] = await Promise.all([
+            Promise.all(ROOM_LIMITS.map(name => ctx.db.query('rateLimits').withIndex('by_key', index => index.eq('key', `${name}:${roomId}`)).unique())),
+            ctx.db.query('shareLinks').withIndex('by_room', index => index.eq('target.roomId', roomId)).collect()
+        ]);
+        await Promise.all([...limits.filter(Boolean), ...links].map(row => ctx.db.delete(row._id)));
         await ctx.db.delete(timer._id);
         return { removed: true };
     }

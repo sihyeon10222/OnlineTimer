@@ -1,7 +1,6 @@
 // What a shared link shows in previews: the timer's name, state and time at the moment
 // the preview is fetched. Shared by /api/share (meta tags) and /api/og (image).
 import { ConvexHttpClient } from 'convex/browser';
-import { makeFunctionReference } from 'convex/server';
 import { SHARE_CODE, isCountdown, timerReading } from '../../shared/timer-model.js';
 import { decodeSnapshot } from '../../shared/legacy.js';
 
@@ -57,15 +56,20 @@ export async function convexUrl(origin) {
     return url;
 }
 
+const clients = new Map();
+function backend(url) {
+    if (!clients.has(url)) clients.set(url, new ConvexHttpClient(url, { logger: false }));
+    return clients.get(url);
+}
+
 export async function loadCard(code, origin, unit = '') {
     if (!SHARE_CODE.test(code ?? '')) return null;
-    const client = new ConvexHttpClient(await convexUrl(origin), { logger: false });
-    const target = await withTimeout(client.query(makeFunctionReference('timers:resolveShare'), { code }));
-    if (!target) return null;
+    // Where the link leads and the timer there, in one round trip (timers:card).
+    const found = await withTimeout(backend(await convexUrl(origin)).query('timers:card', { code }));
+    if (!found) return null;
+    const { target } = found;
     const now = Date.now();
-    const timer = target.role === 'snapshot'
-        ? decodeSnapshot(target.snapshot, now)
-        : await withTimeout(client.query(makeFunctionReference('timers:get'), { roomId: target.roomId }));
+    const timer = target.role === 'snapshot' ? decodeSnapshot(target.snapshot, now) : found.timer;
     if (!timer) return null;
 
     const reading = timerReading(timer, now);
