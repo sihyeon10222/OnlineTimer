@@ -35,7 +35,6 @@ function listItem(timer, kind, index) {
             : '이 기기에서만 실행';
     if (live) item.dataset.liveId = timer.id;
     else item.dataset.localId = timer.id;
-    if (stopwatch) item.querySelector('.saved-item-icon use').setAttribute('href', '#icon-stopwatch');
     remove.setAttribute('aria-describedby', name.id);
 
     remove.addEventListener('blur', event => {

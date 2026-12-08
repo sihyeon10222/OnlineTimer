@@ -29,8 +29,7 @@ export async function POST(request) {
     if (keys && answered && !human) return reply(401, { error: 'challenge', siteKey: keys.siteKey, failed: true });
 
     const gate = gateSecret();
-    const { captcha: _ignored, ...rest } = call;
-    const args = gate ? { ...rest.args, gate } : rest.args;
+    const args = gate ? { ...call.args, gate } : call.args;
     try {
         const client = await convex(request);
         const admitted = await client.mutation(admit, {

@@ -312,7 +312,7 @@
     }
 }
 
-#app:fullscreen :is(#back-to-home, .timer-meta, #edit-timer-btn, #timer-info, #change-target-btn, .timer-feedback:empty) {
+#app:fullscreen :is(#back-to-home, .timer-meta, #edit-timer-btn, #timer-info, .timer-feedback:empty) {
     display: none;
 }
 
