@@ -1,5 +1,8 @@
 # Online Timer
 
+[![CI](https://github.com/sihyeon10222/OnlineTimer/actions/workflows/ci.yml/badge.svg)](https://github.com/sihyeon10222/OnlineTimer/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **링크 하나만 보내면, 모두의 화면에서 똑같은 타이머가 함께 흘러갑니다.**
 
 **[timeronlineshare.vercel.app](https://timeronlineshare.vercel.app/)** 에 들어가면 바로 쓸 수 있어요.
