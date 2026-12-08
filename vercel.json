@@ -10,7 +10,7 @@
     ],
     "functions": {
         "api/og.js": {
-            "includeFiles": "node_modules/@fontsource/{ibm-plex-sans-kr,archivo-narrow}/**",
+            "includeFiles": "node_modules/@fontsource/{ibm-plex-sans-kr/600.css,ibm-plex-sans-kr/files/*-600-normal.woff,archivo-narrow/files/archivo-narrow-latin-600-normal.woff}",
             "maxDuration": 10
         },
         "api/share.js": {

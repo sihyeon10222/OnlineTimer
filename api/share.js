@@ -66,14 +66,18 @@ export async function GET(request) {
     const stamp = STAMP.test(params.get('t') ?? '') ? params.get('t') : '';
     const unit = UNITS.has(params.get('u')) ? params.get('u') : '';
     const valid = SHARE_CODE.test(code);
-    const loaded = valid ? await loadCard(code, origin, unit).catch(() => null) : null;
+    // The timer and the app page are fetched at the same time.
+    const [loaded, app] = await Promise.all([
+        valid ? loadCard(code, origin, unit).catch(() => null) : null,
+        appPage(origin).catch(() => null)
+    ]);
     const card = loaded || DEFAULT_CARD;
     const tags = metaTags(card, origin, valid ? code : '', valid ? stamp : '', valid ? unit : '');
 
     let html;
-    try {
-        html = withTags(await appPage(origin), tags);
-    } catch {
+    if (app) {
+        html = withTags(app, tags);
+    } else {
         // The app page could not be read: previews still get the tags; people are sent on.
         const target = valid ? `/#s/${code}` : '/';
         // A meta refresh, not an inline script: the Content-Security-Policy blocks inline scripts.
