@@ -8,6 +8,7 @@ import { render } from '../features/timer/timer-view.js';
 import { el, reducedMotion, setText, show } from '../lib/dom.js';
 import { parseLiveHash, parseShareHash } from '../services/links.js';
 import { hideTooltip } from '../ui/tooltip.js';
+import { followList } from './loop.js';
 import { openShortLink, readLegacyHash, watchRoute } from './session.js';
 import { state } from './state.js';
 
@@ -69,6 +70,7 @@ export function openRoute() {
     if (!hash) {
         if (document.fullscreenElement === el('app')) void document.exitFullscreen().catch(() => {});
         renderLists(!routeMove);
+        followList();
         return;
     }
 

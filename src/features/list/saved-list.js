@@ -146,7 +146,9 @@ async function refreshListStates(minimumGap) {
             listStates.set(ids[index], timer ? { timer, offset } : { missing: true });
             if (timer) writeCache(CACHE_KEY, ids[index], { timer, offset });
         });
+        // Show the answers now rather than at the next second.
         listUpdatedAt = -1;
+        if (!state.session) updateList();
     } catch { /* No server: the list keeps counting from the last state it knew. */ }
 }
 

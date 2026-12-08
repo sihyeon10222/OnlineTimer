@@ -1,6 +1,7 @@
 // The timer screen: heading, status line, controls and clock frame.
 import { settingsFromLegacy } from '../../../shared/legacy.js';
 import { ACCESS_KEY, isCountdown, timerReading } from '../../../shared/timer-model.js';
+import { requestFrame } from '../../app/loop.js';
 import { openRoute } from '../../app/router.js';
 import { nowFor } from '../../app/session.js';
 import { state } from '../../app/state.js';
@@ -130,6 +131,7 @@ export function updateTimerFrame(current, reading) {
         current.startedAt = timer.startedAt;
     }
     handleAlarm(current, reading);
+    if (reading.status === 'running' || reading.status === 'waiting') requestFrame();
 }
 
 export function initTimerView() {
