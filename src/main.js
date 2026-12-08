@@ -1,20 +1,20 @@
 // The clock is fitted to measured glyphs, so its font ships with the main stylesheet.
 import '@fontsource-variable/archivo/wdth.css';
-import('./fonts.js');
-import './time-input.js';
-import './calendar.js';
-import './tilt.js';
-import './glass.js';
-import { cancelClockHint, cancelDialHint, scheduleClockHint, scheduleDialHint } from './guide-hint.js';
-import { openGuide } from './guide.js';
-import { setReels } from './reels.js';
-import { timerImage } from './timer-image.js';
-import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, MAX_NAME, isCountdown, isDateTime, randomHex, timerReading, transitionTimer } from './timer-model.js';
-import { decodeSnapshot, encodeSnapshot, normalizeLegacy, settingsFromLegacy, toLegacy } from './legacy.js';
+import('./styles/fonts.js');
+import './features/create/time-input.js';
+import './features/create/calendar.js';
+import './ui/tilt.js';
+import './ui/glass.js';
+import { cancelClockHint, cancelDialHint, scheduleClockHint, scheduleDialHint } from './features/guide/guide-hint.js';
+import { openGuide } from './features/guide/guide.js';
+import { setReels } from './ui/reels.js';
+import { timerImage } from './features/timer/timer-image.js';
+import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, MAX_NAME, isCountdown, isDateTime, randomHex, timerReading, transitionTimer } from '../shared/timer-model.js';
+import { decodeSnapshot, encodeSnapshot, normalizeLegacy, settingsFromLegacy, toLegacy } from '../shared/legacy.js';
 import {
     authorizeLiveTimer, changeLiveTimer, createLiveTimer, createShareLink, getLiveTimer,
     liveHash, measureServerClock, parseLiveHash, parseShareHash, removeLiveTimer, resolveShareLink, setLivePin, shareHash, unlockLiveTimer, watchLiveTimer
-} from './live.js';
+} from './services/live.js';
 
 const el = id => document.getElementById(id);
 const colors = window.matchMedia('(prefers-color-scheme: dark)');

@@ -1,7 +1,7 @@
 // /s/CODE (rewritten here by vercel.json): the app's own page with link-preview tags for this
 // timer. Previews read the tags; people get the app, which turns the path into #s/CODE.
 import { DEFAULT_CARD, UNITS, loadCard, requestOrigin } from './_lib/timer-card.js';
-import { SHARE_CODE } from '../timer-model.js';
+import { SHARE_CODE } from '../shared/timer-model.js';
 
 const escape = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 

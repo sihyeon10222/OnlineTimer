@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { encodeSnapshot, normalizeLegacy } from '../legacy.js';
+import { encodeSnapshot, normalizeLegacy } from '../../shared/legacy.js';
 
 // The share button offers two things: the link, or a picture of the timer on the clipboard.
 const pausedTimer = () => encodeSnapshot(normalizeLegacy(

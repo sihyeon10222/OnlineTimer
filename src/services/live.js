@@ -1,6 +1,6 @@
 import { ConvexClient, ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
-import { ACCESS_KEY, ROOM_ID, SHARE_CODE, randomHex } from './timer-model.js';
+import { ACCESS_KEY, ROOM_ID, SHARE_CODE, randomHex } from '../../shared/timer-model.js';
 import { askHuman } from './captcha.js';
 
 const api = {

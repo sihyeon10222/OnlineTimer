@@ -2,8 +2,8 @@
 // the preview is fetched. Shared by /api/share (meta tags) and /api/og (image).
 import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
-import { SHARE_CODE, isCountdown, timerReading } from '../../timer-model.js';
-import { decodeSnapshot } from '../../legacy.js';
+import { SHARE_CODE, isCountdown, timerReading } from '../../shared/timer-model.js';
+import { decodeSnapshot } from '../../shared/legacy.js';
 
 const modeNames = { duration: '타이머', deadline: '종료 시점 타이머', immediate: '스톱워치', scheduled: '예약 스톱워치' };
 const statusNames = { ready: '시작 전', running: '진행 중', paused: '일시정지', waiting: '시작 대기 중', finished: '종료됨' };

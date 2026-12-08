@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { encodeSnapshot, normalizeLegacy } from '../legacy.js';
+import { encodeSnapshot, normalizeLegacy } from '../../shared/legacy.js';
 
 // Buttons are liquid glass: light gathers under the pointer or the finger and the glass swells.
 test.beforeEach(async ({ page }) => {

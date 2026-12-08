@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CONTROL_PIN, MAX_DURATION_MS, MAX_HOURS, createTimerState, timerReading, transitionTimer } from '../timer-model.js';
-import { decodeSnapshot, encodeSnapshot, normalizeLegacy, settingsFromLegacy, toLegacy } from '../legacy.js';
+import { CONTROL_PIN, MAX_DURATION_MS, MAX_HOURS, createTimerState, timerReading, transitionTimer } from '../../shared/timer-model.js';
+import { decodeSnapshot, encodeSnapshot, normalizeLegacy, settingsFromLegacy, toLegacy } from '../../shared/legacy.js';
 
 const now = 1760000000000;
 const command = (timer, type, at) => transitionTimer(timer, { type }, at);
@@ -74,7 +74,7 @@ test('countdowns go up to 9,999,999:59:59 and still end at a valid time', () => 
 });
 
 test('token bucket allows a burst, refuses beyond it and refills over time', async () => {
-    const { takeToken } = await import('../convex/rateLimit.js');
+    const { takeToken } = await import('../../convex/rateLimit.js');
     const limit = { rate: 5, periodMs: 1000, burst: 3 };
     let bucket = null;
     for (let i = 0; i < 3; i += 1) {
@@ -94,7 +94,7 @@ test('token bucket allows a burst, refuses beyond it and refills over time', asy
 });
 
 test('a caller may add 60 new rows an hour, counted from its first request', async () => {
-    const { admitCaller, CALLER_WINDOW_MS } = await import('../convex/rateLimit.js');
+    const { admitCaller, CALLER_WINDOW_MS } = await import('../../convex/rateLimit.js');
     let bucket = null;
     for (let i = 0; i < 60; i += 1) {
         const result = admitCaller(bucket, now + i * 1000);
@@ -113,7 +113,7 @@ test('a caller may add 60 new rows an hour, counted from its first request', asy
 });
 
 test('a human check is asked for when a caller or the whole site creates unusually fast', async () => {
-    const { LIMITS, needsHumanCheck, tokensLeft } = await import('../convex/rateLimit.js');
+    const { LIMITS, needsHumanCheck, tokensLeft } = await import('../../convex/rateLimit.js');
     const base = { callerCount: 0, minuteLeft: 30, dayLeft: 500, minuteLimit: LIMITS.create, dayLimit: LIMITS.createDaily, oddClient: false };
     assert.equal(needsHumanCheck(base), false);
     assert.equal(needsHumanCheck({ ...base, callerCount: 9 }), false);
@@ -127,7 +127,7 @@ test('a human check is asked for when a caller or the whole site creates unusual
 });
 
 test('callers are one IPv4 address or one IPv6 /64 network', async () => {
-    const { callerNetwork } = await import('../api/_lib/backend.js');
+    const { callerNetwork } = await import('../../api/_lib/backend.js');
     assert.equal(callerNetwork('203.0.113.7'), '203.0.113.7');
     assert.equal(callerNetwork('::ffff:203.0.113.7'), '203.0.113.7');
     assert.equal(callerNetwork('2001:db8:abcd:12:1::5'), callerNetwork('2001:db8:abcd:12:ffff:1:2:3'));
@@ -150,7 +150,7 @@ test('edit renames any timer and moves only an end-time countdown', () => {
 });
 
 test('a share call is a snapshot request only when its destination is an object naming one', async () => {
-    const { wantsSnapshot } = await import('../api/_lib/backend.js');
+    const { wantsSnapshot } = await import('../../api/_lib/backend.js');
     assert.equal(wantsSnapshot({ destination: { snapshot: 'E,1', nonce: 'a' } }), true);
     assert.equal(wantsSnapshot({ destination: { roomId: 'a' } }), false);
     // Anything a caller may send instead of an object is refused, not a crash.
@@ -161,8 +161,8 @@ test('the write functions refuse a malformed destination before reaching the dat
     const call = body => new Request('https://timer.test/api', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
     });
-    const gate = await import('../api/gate.js');
-    const write = await import('../api/write.js');
+    const gate = await import('../../api/gate.js');
+    const write = await import('../../api/write.js');
     for (const destination of ['snapshot', 7, null, { roomId: 'a' }]) {
         const response = await gate.POST(call({ fn: 'snapshot', args: { destination } }));
         assert.equal(response.status, 400);
@@ -178,7 +178,7 @@ test('a shared link keeps its stamp in the preview address, so each share is a n
     const realFetch = globalThis.fetch;
     globalThis.fetch = async () => { throw new Error('offline'); };
     try {
-        const { GET } = await import('../api/share.js');
+        const { GET } = await import('../../api/share.js');
         const code = 'A'.repeat(22);
         const page = async query => (await GET(new Request(`https://timer.test/api/share?${query}`))).text();
         assert.match(await page(`code=${code}&t=mhq3k2`), new RegExp(`og:url" content="https://timer.test/s/${code}\\?t=mhq3k2"`));
@@ -191,7 +191,7 @@ test('a shared link keeps its stamp in the preview address, so each share is a n
 });
 
 test('the preview image is drawn for the current second, and a stale address is sent there', async () => {
-    const { GET } = await import('../api/og.js');
+    const { GET } = await import('../../api/og.js');
     const code = 'A'.repeat(22);
     const before = Math.floor(Date.now() / 1000);
     const response = await GET(new Request(`https://timer.test/api/og?code=${code}&v=${before - 3600}`));
@@ -203,7 +203,7 @@ test('the preview image is drawn for the current second, and a stale address is 
     const realFetch = globalThis.fetch;
     globalThis.fetch = async () => { throw new Error('offline'); };
     try {
-        const { GET: page } = await import('../api/share.js');
+        const { GET: page } = await import('../../api/share.js');
         const html = await (await page(new Request(`https://timer.test/api/share?code=${code}`))).text();
         const image = Number(html.match(/og:image" content="[^"]*v=(\d+)/)[1]);
         assert.ok(Math.abs(image - Math.floor(Date.now() / 1000)) <= 1);
@@ -213,14 +213,14 @@ test('the preview image is drawn for the current second, and a stale address is 
 });
 
 test('the preview shows the time in the unit the sharer had on screen', async () => {
-    const { clockText } = await import('../api/_lib/timer-card.js');
+    const { clockText } = await import('../../api/_lib/timer-card.js');
     const ms = (2 * 86400 + 3 * 3600 + 4 * 60 + 5) * 1000;
     assert.equal(clockText(ms), '2일 03:04:05');
     assert.equal(clockText(ms, 'm'), '3,064분 05초');
     assert.equal(clockText(ms, 's'), '183,845초');
 
     const code = 'A'.repeat(22);
-    const { GET } = await import('../api/og.js');
+    const { GET } = await import('../../api/og.js');
     const stale = await GET(new Request(`https://timer.test/api/og?code=${code}&u=s&v=1`));
     assert.equal(new URL(stale.headers.get('location'), 'https://timer.test').searchParams.get('u'), 's');
     for (const query of ['u=x', 'u=s&u=m']) {
@@ -232,7 +232,7 @@ test('the preview shows the time in the unit the sharer had on screen', async ()
     const realFetch = globalThis.fetch;
     globalThis.fetch = async () => { throw new Error('offline'); };
     try {
-        const { GET: page } = await import('../api/share.js');
+        const { GET: page } = await import('../../api/share.js');
         const html = await (await page(new Request(`https://timer.test/api/share?code=${code}&t=abc&u=m`))).text();
         assert.match(html, /og:url" content="[^"]*\?t=abc&#38;u=m"/);
         assert.match(html, /og:image" content="[^"]*u=m&#38;v=\d+"/);

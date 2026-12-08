@@ -1,8 +1,8 @@
 import { mutationGeneric as mutation, queryGeneric as query } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
-import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, MAX_NAME, ROOM_ID, SHARE_CODE, createTimerState, isDateTime, transitionTimer } from '../timer-model.js';
+import { ACCESS_KEY, CONTROL_PIN, MAX_DURATION_MS, MAX_NAME, ROOM_ID, SHARE_CODE, createTimerState, isDateTime, transitionTimer } from '../shared/timer-model.js';
 import { mode, phase } from './schema.js';
-import { decodeSnapshot } from '../legacy.js';
+import { decodeSnapshot } from '../shared/legacy.js';
 import { LIMITS, ROOM_LIMITS, admitCaller, checkGate, consume, needsHumanCheck, tokensLeft } from './rateLimit.js';
 
 const access = { roomId: v.string(), key: v.string() };

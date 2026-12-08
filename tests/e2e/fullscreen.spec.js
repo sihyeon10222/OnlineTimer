@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { encodeSnapshot, normalizeLegacy } from '../legacy.js';
+import { encodeSnapshot, normalizeLegacy } from '../../shared/legacy.js';
 
 // F opens and closes fullscreen on a timer, and the timer's name stays in view there.
 const pausedTimer = () => encodeSnapshot(normalizeLegacy(

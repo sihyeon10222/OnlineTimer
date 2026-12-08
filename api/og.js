@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
 import { DEFAULT_CARD, UNITS, loadCard, requestOrigin } from './_lib/timer-card.js';
-import { SHARE_CODE } from '../timer-model.js';
+import { SHARE_CODE } from '../shared/timer-model.js';
 
 const root = process.cwd();
 const plexDir = join(root, 'node_modules/@fontsource/ibm-plex-sans-kr');
