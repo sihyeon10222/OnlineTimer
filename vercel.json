@@ -56,6 +56,15 @@
                     "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
                 }
             ]
+        },
+        {
+            "source": "/theme.js",
+            "headers": [
+                {
+                    "key": "Cache-Control",
+                    "value": "public, max-age=600, stale-while-revalidate=86400"
+                }
+            ]
         }
     ]
 }
