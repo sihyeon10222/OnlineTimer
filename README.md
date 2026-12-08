@@ -8,7 +8,7 @@
 **[timeronlineshare.vercel.app](https://timeronlineshare.vercel.app/)** 에 들어가면 바로 쓸 수 있어요.
 앱 설치도, 회원가입도 필요 없습니다.
 
-> 개발자용 설명(구조, 실행 방법, 배포)은 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)에 따로 있어요.
+> 개발자용 설명(구조, 실행 방법, 배포)은 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)에, 버전별 변경 내역은 [CHANGELOG.md](CHANGELOG.md)에 있어요.
 
 ---
 
