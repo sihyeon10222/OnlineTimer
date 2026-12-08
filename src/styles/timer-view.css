@@ -305,6 +305,14 @@
     padding-block-start: .5rem;
 }
 
+/* On a narrow (portrait) screen that would leave the name a sliver: it takes the full width.
+   It still clears the corner buttons, since it comes down to just above the digits. */
+@media (max-width: 30rem) {
+    #app:fullscreen .timer-heading {
+        inline-size: 100%;
+    }
+}
+
 /* A window only a strip tall keeps all of it for the digits. */
 @media (max-height: 10rem) {
     #app:fullscreen .timer-heading {
