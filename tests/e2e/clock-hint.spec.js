@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { encodeSnapshot, normalizeLegacy } from '../legacy.js';
+import { encodeSnapshot, normalizeLegacy } from '../../shared/legacy.js';
 
 // Tapping the digits steps through the units, and a one-off hint on the timer screen shows it.
 const pausedTimer = () => encodeSnapshot(normalizeLegacy(

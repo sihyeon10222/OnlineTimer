@@ -188,7 +188,7 @@
     gap: .2em;
 }
 
-/* Tapping the digits steps through 일반 → 분 → 초 (main.js); a press sinks them a little. */
+/* Tapping the digits steps through 일반 → 분 → 초 (features/timer/clock.js); a press sinks them a little. */
 .timer-display:not(.loading) .timer-clock {
     cursor: pointer;
     -webkit-user-select: none;

@@ -1,7 +1,7 @@
 // Time fields: type as before, or roll values with the wheel, a vertical drag or the arrow keys.
 // Hours typed in 24-hour form switch the AM/PM toggle on their own.
 
-import { setReels } from './reels.js';
+import { setReels } from '../../ui/reels.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const FIELD = '.time-inputs input[type="number"]';
@@ -69,7 +69,7 @@ function syncToggle(toggle) {
 
 for (const toggle of document.querySelectorAll('.ampm-toggle')) {
     syncToggle(toggle);
-    // main.js writes the value directly when it fills a date; keep the label in step.
+    // lib/date-fields.js writes the value directly when it fills a date; keep the label in step.
     new MutationObserver(() => syncToggle(toggle)).observe(toggle, { attributes: true, attributeFilter: ['value'] });
     toggle.addEventListener('click', () => {
         toggle.value = toggle.value === 'PM' ? 'AM' : 'PM';

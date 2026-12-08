@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { encodeSnapshot, normalizeLegacy } from '../legacy.js';
+import { encodeSnapshot, normalizeLegacy } from '../../shared/legacy.js';
 
 // The page reacts to where it is looked at from: the mouse on a computer, the gyroscope on a
 // phone. The digits turn in perspective; nothing may spill outside the window.

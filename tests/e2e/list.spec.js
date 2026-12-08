@@ -5,6 +5,9 @@ import { expect, test } from '@playwright/test';
 const ROOM = 'a'.repeat(32);
 
 async function seed(page) {
+    // These rooms live only in this device's storage; the test backend would answer that they are
+    // gone. Leave its queries unanswered so the list counts on from what this device last saw.
+    await page.route('**/api/query', route => route.abort());
     await page.goto('/');
     await page.evaluate(room => {
         const now = Date.now();

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { encodeSnapshot, normalizeLegacy } from '../legacy.js';
+import { encodeSnapshot, normalizeLegacy } from '../../shared/legacy.js';
 
 // The digits roll like the numbers on a wheel. A digit leaving the row has to fade away on its
 // own: it must never be taken off the strip while it can still be seen.
