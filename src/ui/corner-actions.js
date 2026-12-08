@@ -11,7 +11,10 @@ const CORNER_GAP = 8;
 let cornerFrame = 0;
 let cornerLift = 0;
 
-function cornerObstacles(corner, top, bottom) {
+// What could be under the pair: boxes in the band from `top` to `bottom` and from `left` to
+// `right` (the pair's column, gap included). The cheap box test comes first; whether it is shown
+// at all is asked only of what is in that band.
+function cornerObstacles(corner, top, bottom, left, right) {
     const rects = [];
     for (const element of el('app').querySelectorAll(CORNER_OBSTACLES)) {
         if (corner.contains(element) || element.closest('dialog:not([open]), [popover]:not(:popover-open)')) continue;
@@ -19,6 +22,7 @@ function cornerObstacles(corner, top, bottom) {
         if (element.id === 'timer-display' && document.fullscreenElement) continue;
         const rect = element.getBoundingClientRect();
         if (!rect.width || !rect.height || rect.bottom < top || rect.top > bottom) continue;
+        if (rect.right <= left || rect.left >= right) continue;
         if (!element.checkVisibility({ visibilityProperty: true })) continue;
         if (getComputedStyle(element).clipPath === 'inset(50%)') continue;
         rects.push(rect);
@@ -46,8 +50,7 @@ function placeCorner() {
     const left = right - width;
     const naturalBottom = innerHeight - parseFloat(style.bottom);
     const visibleTop = (view?.offsetTop ?? 0) + CORNER_GAP;
-    const obstacles = cornerObstacles(corner, visibleTop, naturalBottom).filter(rect =>
-        rect.right > left - CORNER_GAP && rect.left < right + CORNER_GAP);
+    const obstacles = cornerObstacles(corner, visibleTop, naturalBottom, left - CORNER_GAP, right + CORNER_GAP);
 
     // The lowest spot, from the corner upwards, whose box (plus a small gap) touches nothing.
     let lift = 0;
