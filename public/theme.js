@@ -7,14 +7,22 @@
     var dark = picked === 'dark' || (picked !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.body.classList.toggle('dark-mode', dark);
 
-    // A server timer's address needs the Convex client, which the page otherwise loads later:
-    // fetch it now, alongside the page's own script. The build names the file (vite.config.js).
+    // A server timer's address, or a saved list with server timers in it, needs the Convex client
+    // (which the page otherwise loads later) and its backend at once: fetch the client alongside
+    // the page's own script and open the connection now. The build names both (vite.config.js).
     var client = document.querySelector('meta[name="convex-client"]');
-    var route = location.hash.indexOf('#/live/') === 0 || location.hash.indexOf('#s/') === 0 || /^\/s\//.test(location.pathname);
-    if (client && route) {
+    var origin = document.querySelector('meta[name="convex-origin"]');
+    var needed = location.hash.indexOf('#/live/') === 0 || location.hash.indexOf('#s/') === 0 || /^\/s\//.test(location.pathname);
+    try {
+        needed = needed || /"id"/.test(localStorage.getItem('liveTimers') || '') || /"id"/.test(localStorage.getItem('viewedTimers') || '');
+    } catch (error) { /* storage blocked: nothing saved to refresh */ }
+    function hint(rel, href, crossOrigin) {
         var link = document.createElement('link');
-        link.rel = 'modulepreload';
-        link.href = client.content;
+        link.rel = rel;
+        link.href = href;
+        if (crossOrigin) link.crossOrigin = '';
         document.head.appendChild(link);
     }
+    if (needed && origin) hint('preconnect', origin.content, true);
+    if (needed && client) hint('modulepreload', client.content, false);
 })();
