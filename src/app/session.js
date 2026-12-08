@@ -31,6 +31,15 @@ export function readLegacyHash(hash) {
 export function watchRoute(current, route) {
     Object.assign(current, route, { isLive: true, connection: 'connecting' });
     useCachedTimer(current);
+    // The server's clock is measured right away, alongside the connection, so the digits can show
+    // as soon as the first state arrives instead of one more round trip later.
+    current.clockRequest = measureServerClock().then(clock => {
+        if (state.session === current && !current.connectedOnce) {
+            current.clock = clock;
+            render();
+        }
+        return clock;
+    }, () => null);
     try {
         current.stop = watchLiveTimer(current.roomId, timer => {
             if (state.session === current) acceptSnapshot(current, timer);
@@ -142,10 +151,13 @@ function updateConnection(current, connected) {
 export async function refreshConnection(current) {
     const version = current.syncVersion;
     const active = () => state.session === current && current.socket && version === current.syncVersion;
+    // The first time, the measurement started with the connection (see watchRoute) is used.
+    const early = current.clockRequest;
+    current.clockRequest = undefined;
     try {
         const [timer, clock, level] = await Promise.all([
             getLiveTimer(current.roomId),
-            measureServerClock(),
+            early ? early.then(clock => clock ?? measureServerClock()) : measureServerClock(),
             current.key ? authorizeLiveTimer(current.roomId, current.key) : null
         ]);
         if (!active()) return;

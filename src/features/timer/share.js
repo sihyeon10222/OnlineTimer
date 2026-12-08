@@ -7,7 +7,6 @@ import { el, setText, touchDevice } from '../../lib/dom.js';
 import { liveHash, parseShareHash, shareHash } from '../../services/links.js';
 import { createShareLink } from '../../services/live.js';
 import { create } from '../create/create-timer.js';
-import { timerImage } from './timer-image.js';
 import { focusOpener } from './timer-view.js';
 
 function shareUrl(hash) {
@@ -191,7 +190,7 @@ async function copyScreenshot() {
     try {
         const page = getComputedStyle(document.body);
         const info = el('timer-info');
-        const image = timerImage({
+        const picture = {
             name: el('timer-name-display').textContent,
             meta: el('timer-type-label').textContent,
             pieces: clockPieces(),
@@ -205,8 +204,10 @@ async function copyScreenshot() {
                 digits: getComputedStyle(el('timer-display')).color
             },
             fonts: { ui: page.fontFamily, digits: page.getPropertyValue('--font-digits').trim() }
-        });
-        // The promise goes to the clipboard during the click itself (Safari allows nothing later).
+        };
+        // The drawing code loads on first use. Its promise goes to the clipboard during the click
+        // itself (Safari allows nothing later).
+        const image = import('./timer-image.js').then(({ timerImage }) => timerImage(picture));
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
         if (state.session !== current) return;
         setText(feedback, '');
