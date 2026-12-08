@@ -7,7 +7,7 @@ let convex;
 
 // Functions are named as "file:function" strings, which the clients take as they are, rather than
 // with makeFunctionReference: that would load convex/server, half again the client's size.
-const api = Object.fromEntries(['get', 'create', 'apply', 'authorize', 'share', 'resolveShare', 'setPin', 'unlock', 'remove', 'clock']
+const api = Object.fromEntries(['get', 'getMany', 'create', 'apply', 'authorize', 'share', 'resolveShare', 'setPin', 'unlock', 'remove', 'clock']
     .map(name => [name, `timers:${name}`]));
 
 // Loads the client once. A failed load (offline, or a newer deploy replaced the file) is not
@@ -156,6 +156,11 @@ export function removeLiveTimer(roomId, key) {
 
 export function getLiveTimer(roomId) {
     return query('get', { roomId });
+}
+
+// Several timers in one question (at most 20, see timers:getMany): null for each one that is gone.
+export function getLiveTimers(roomIds) {
+    return query('getMany', { roomIds });
 }
 
 export function authorizeLiveTimer(roomId, key) {

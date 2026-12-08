@@ -7,7 +7,7 @@ import { wholeTime } from '../../lib/format.js';
 import { message, modeNames, statusNames } from '../../lib/messages.js';
 import { CACHE_KEY, cacheEntries, forgetTimer, getList, read, write, writeCache } from '../../lib/storage.js';
 import { parseLiveHash } from '../../services/links.js';
-import { getLiveTimer, measureServerClock, removeLiveTimer } from '../../services/live.js';
+import { getLiveTimers, measureServerClock, removeLiveTimer } from '../../services/live.js';
 import { VIEWED_KEY, viewedTimers } from './saved-store.js';
 
 function setRemovalConfirmation(button, confirming) {
@@ -124,7 +124,7 @@ function animateSavedRows(section, rows, previous) {
 // Progress in the list for timers kept on the server: the state each was last seen in, counted on
 // from this device's clock (plus the server offset measured then). It starts from the offline
 // copy, and is asked for afresh when the list is shown and about once a minute while it stays
-// open. A plain question each time, not a subscription per row.
+// open. One plain question for all of them each time, not a subscription per row.
 const listStates = new Map(); // roomId → { timer, offset } or { missing: true }
 const LIST_REFRESH_LIMIT = 20;
 let listRefreshedAt = -Infinity;
@@ -136,13 +136,9 @@ async function refreshListStates(minimumGap) {
     if (!ids.length) return;
     listRefreshedAt = performance.now();
     try {
-        const [clock, ...timers] = await Promise.all([
-            measureServerClock(),
-            ...ids.map(id => getLiveTimer(id).catch(() => undefined))
-        ]);
+        const [clock, timers] = await Promise.all([measureServerClock(), getLiveTimers(ids)]);
         const offset = Math.round(clock.epoch + performance.now() - clock.at - Date.now());
         timers.forEach((timer, index) => {
-            if (timer === undefined) return; // this one could not be asked: keep what is shown
             listStates.set(ids[index], timer ? { timer, offset } : { missing: true });
             if (timer) writeCache(CACHE_KEY, ids[index], { timer, offset });
         });
