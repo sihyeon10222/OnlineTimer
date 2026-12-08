@@ -394,10 +394,6 @@
 }
 
 
-.saved-item-icon {
-    display: none;
-}
-
 .saved-item-details {
     display: grid;
     gap: .125rem;

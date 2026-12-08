@@ -871,12 +871,6 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button {
     display: none;
 }
 
-.menu-label {
-    padding: .375rem .75rem .25rem;
-    color: var(--muted);
-    font-size: .8125rem;
-}
-
 .menu-item {
     justify-content: flex-start;
     gap: .75rem;
@@ -1025,10 +1019,6 @@ body:has(.dialog[open]) {
     margin-block-start: .25rem;
     color: var(--muted);
     font-size: .875rem;
-}
-
-.dialog-mark {
-    display: none;
 }
 
 .dialog-actions {

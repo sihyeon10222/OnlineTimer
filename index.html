@@ -29,9 +29,6 @@
 <body>
     <script src="/theme.js"></script>
     <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <symbol id="icon-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 10v4l2 1.25M9 2.5h6M12 2.5V6m5.5 2 2-2"/></symbol>
-        <symbol id="icon-stopwatch" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4m0 0 2.5-2.5M9 2.5h6M12 2.5V6m5.5 2 2-2"/></symbol>
-        <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
         <symbol id="icon-link" viewBox="0 0 24 24"><path d="m10 13.5 4-4m-6.5 7-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m3 7a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-1 1"/></symbol>
         <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></symbol>
         <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M20.6 15a8.7 8.7 0 0 1-11.6-11.6A8.7 8.7 0 1 0 20.6 15Z"/></symbol>
@@ -57,7 +54,6 @@
         <symbol id="icon-share" viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 8 12 3.5 16.5 8M6 12.5v6a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6"/></symbol>
         <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
         <symbol id="icon-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/></symbol>
-        <symbol id="icon-clipboard" viewBox="0 0 24 24"><path d="M9 5H6a2 2 0 0 0-2 2v13h13a2 2 0 0 0 2-2v-2M9 9v6h11V4h-7a4 4 0 0 0-4 4Z"/></symbol>
     </svg>
     <div id="app">
         <header class="site-header">
@@ -213,9 +209,6 @@
                 <template id="timer-list-item-template">
                     <li class="timer-list-item">
                         <a class="timer-list-info">
-                            <span class="saved-item-icon">
-                                <svg class="icon" aria-hidden="true"><use href="#icon-timer"/></svg>
-                            </span>
                             <span class="saved-item-details">
                                 <span class="timer-list-name"></span>
                                 <span class="timer-list-type"></span>
@@ -335,7 +328,6 @@
         <dialog id="edit-dialog" class="dialog card" aria-labelledby="edit-title" aria-describedby="edit-description">
             <form id="edit-form" class="dialog-content" novalidate>
                 <div class="dialog-heading">
-                    <span class="dialog-mark"><svg class="icon" aria-hidden="true"><use href="#icon-edit"/></svg></span>
                     <div>
                         <h2 id="edit-title">타이머 수정하기</h2>
                         <p id="edit-description">바꾼 내용은 링크를 연 모든 화면에 바로 반영됩니다.</p>
@@ -387,7 +379,6 @@
         <dialog id="share-pin-dialog" class="dialog card" aria-labelledby="share-pin-title" aria-describedby="share-pin-description">
             <form method="dialog" class="dialog-content">
                 <div class="dialog-heading">
-                    <span class="dialog-mark"><svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg></span>
                     <div>
                         <h2 id="share-pin-title">조작 암호를 정할까요?</h2>
                         <p id="share-pin-description">암호가 없으면 링크를 받은 사람은 보기만 할 수 있어요. 함께 시작하고 멈출 사람이 있다면 암호를 정해서 알려 주세요.</p>
@@ -402,7 +393,6 @@
         <dialog id="copy-dialog" class="dialog card" aria-labelledby="copy-title" aria-describedby="copy-description">
             <form method="dialog" class="dialog-content">
                 <div class="dialog-heading">
-                    <span class="dialog-mark"><svg class="icon" aria-hidden="true"><use href="#icon-link"/></svg></span>
                     <div>
                         <h2 id="copy-title">링크 복사</h2>
                         <p id="copy-description">아래 링크를 선택해 복사하세요.</p>

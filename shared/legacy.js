@@ -2,7 +2,6 @@ import { MAX_DURATION_MS, isDateTime, timerReading } from './timer-model.js';
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const epoch = 1735689600000;
-const validModes = ['normal', 'minutes', 'seconds'];
 
 function decodeNumber(value, base36) {
     const digits = base36 ? '0123456789abcdefghijklmnopqrstuvwxyz' : alphabet;
