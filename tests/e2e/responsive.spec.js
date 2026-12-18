@@ -24,9 +24,7 @@ async function capture(page, name) {
 }
 
 async function expectLayout(page, state, scope = 'body') {
-    // The help + theme pair slides away from whatever is under it: measure once it has settled.
-    // It is placed a frame after the page changes and starts sliding the frame after that, so
-    // look a few frames on.
+    // Measure once entry animations have landed: look a few frames on.
     await page.waitForFunction(() => new Promise(resolve => {
         let frames = 4;
         requestAnimationFrame(function next() {
@@ -67,9 +65,11 @@ async function expectLayout(page, state, scope = 'body') {
         for (const [index, first] of interactive.entries()) {
             for (const second of interactive.slice(index + 1)) {
                 if (first.element.contains(second.element) || second.element.contains(first.element)) continue;
-                // With no free spot on screen the pair may sit over content, on a backdrop.
-                const crowded = document.querySelector('#corner-actions[data-crowded]');
-                if (crowded && (crowded.contains(first.element) || crowded.contains(second.element))) continue;
+                // The help + theme pair is fixed in the corner: on a page that scrolls, content passes
+                // under it (and its end has room to clear it). A page that fits must not put anything there.
+                const corner = document.querySelector('#corner-actions');
+                const scrolls = viewport.scrollHeight > viewport.clientHeight + tolerance;
+                if (scrolls && (corner.contains(first.element) || corner.contains(second.element))) continue;
                 const overlapX = Math.min(first.rect.right, second.rect.right) - Math.max(first.rect.left, second.rect.left);
                 const overlapY = Math.min(first.rect.bottom, second.rect.bottom) - Math.max(first.rect.top, second.rect.top);
                 if (overlapX > tolerance && overlapY > tolerance) {
@@ -570,4 +570,21 @@ test('the site opens in the device theme and follows device changes', async ({ p
     await page.locator('#theme-toggle').click();
     await expect(body).not.toHaveClass(/dark-mode/);
     expect(await picked()).toBeNull();
+});
+
+test('the help and theme tooltips sit beside the pair, covering neither button', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('/');
+    const tooltip = page.locator('#action-tooltip');
+    const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    for (const [id, label] of [['#theme-toggle', '테마 전환'], ['#help-btn', '사용 가이드']]) {
+        await page.locator(id).hover();
+        await expect(tooltip).toHaveText(label);
+        await expect(tooltip).toHaveCSS('opacity', '1');
+        const tip = await tooltip.boundingBox();
+        for (const other of ['#theme-toggle', '#help-btn']) {
+            expect(overlaps(tip, await page.locator(other).boundingBox()), `${label} over ${other}`).toBe(false);
+        }
+        await page.mouse.move(0, 0);
+    }
 });

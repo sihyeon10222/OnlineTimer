@@ -19,8 +19,13 @@ function showTooltip(button, source) {
     const bounds = button.getBoundingClientRect();
     const width = tooltip.offsetWidth;
     const height = tooltip.offsetHeight;
-    const left = Math.max(8, Math.min(bounds.right - width, document.documentElement.clientWidth - width - 8));
-    const top = Math.max(8, bounds.bottom + height + 8 <= innerHeight ? bounds.bottom + 6 : bounds.top - height - 6);
+    let left = Math.max(8, Math.min(bounds.right - width, document.documentElement.clientWidth - width - 8));
+    let top = Math.max(8, bounds.bottom + height + 8 <= innerHeight ? bounds.bottom + 6 : bounds.top - height - 6);
+    // Stacked buttons (the help/theme pair): above or below would land on the neighbour.
+    if (button.dataset.tooltipSide === 'start' && bounds.left - width - 8 >= 8) {
+        left = bounds.left - width - 8;
+        top = bounds.top + (bounds.height - height) / 2;
+    }
     Object.assign(tooltip.style, { left: `${left}px`, top: `${top}px` });
     tooltip.dataset.visible = source;
 }

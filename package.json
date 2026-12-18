@@ -9,7 +9,7 @@
         "build": "vite build",
         "preview": "vite preview",
         "lint": "eslint .",
-        "test": "node --test tests/unit/",
+        "test": "node --test 'tests/unit/**/*.test.js'",
         "test:e2e": "playwright test",
         "dev:backend": "convex dev"
     },

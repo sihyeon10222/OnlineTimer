@@ -220,7 +220,10 @@ a {
     min-block-size: 100dvh;
     margin-inline: auto;
     padding-inline: max(var(--page-gutter), env(safe-area-inset-left)) max(var(--page-gutter), env(safe-area-inset-right));
-    padding-block-end: max(clamp(1.5rem, 5vw, 3rem), env(safe-area-inset-bottom));
+    /* Room for the help + theme pair fixed in the corner, so the end of the page can scroll
+       clear of it. */
+    --app-end: calc(2 * var(--control-size) + .75rem + max(1rem, env(safe-area-inset-bottom)));
+    padding-block-end: var(--app-end);
 }
 
 .view {
@@ -461,7 +464,8 @@ button:disabled {
 
 .action-tooltip {
     position: fixed;
-    z-index: 3;
+    /* Above the corner pair (z-index 20), whose buttons it labels. */
+    z-index: 21;
     inset: 0 auto auto 0;
     inline-size: max-content;
     max-inline-size: min(13rem, calc(100vw - 1rem));
@@ -1391,10 +1395,11 @@ html.theme-fading *::after {
         -webkit-text-fill-color 420ms var(--ease-out) !important;
 }
 
-/* Help + theme: a small vertical pair, ? above the theme button, in the bottom-right corner of
-   what you can actually see. corner-actions.js keeps --corner-right/--corner-bottom in step with the
-   visual viewport (on-screen keyboard, pinch zoom, browser bars), so the pair never ends up off
-   screen and never needs scrolling to reach. */
+/* Help + theme: a small vertical pair, ? above the theme button, fixed in the bottom-right corner
+   of what you can actually see. fixed already follows the browser bars; while pinch-zoomed,
+   corner-actions.js keeps --corner-right/--corner-bottom in step with the visual viewport, so the
+   pair never ends up off screen and never needs scrolling to reach. It does not move out of the way of content: the page
+   scrolls under it, so it sits on a quiet backdrop. */
 .corner-actions {
     position: fixed;
     z-index: 20;
@@ -1402,13 +1407,10 @@ html.theme-fading *::after {
     inset-block-end: calc(var(--corner-bottom, 0px) + max(1rem, env(safe-area-inset-bottom)));
     display: grid;
     gap: .25rem;
-    /* Lifted by corner-actions.js to the nearest free spot when something is under the corner. */
-    transform: translateY(calc(-1 * var(--corner-lift, 0px)));
     transition: opacity var(--motion-micro) var(--ease-out), transform var(--motion-dropdown) var(--ease-spring);
 }
 
-/* With no free spot on screen the pair stays over the content, on a quiet backdrop. */
-.corner-actions[data-crowded] > .icon-btn {
+.corner-actions > .icon-btn {
     background: color-mix(in srgb, var(--bg) 82%, transparent);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
@@ -1417,7 +1419,7 @@ html.theme-fading *::after {
 /* Typing with the on-screen keyboard up: step aside instead of covering the field. */
 .corner-actions[data-away] {
     opacity: 0;
-    transform: translateY(calc(.75rem - var(--corner-lift, 0px)));
+    transform: translateY(.75rem);
     pointer-events: none;
 }
 

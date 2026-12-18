@@ -1,14 +1,11 @@
 /* Timer screen: the clock fills the viewport; one button below it, the rest in the menu. */
-#app:has(#timer-view:not(.hidden)) {
-    padding-block-end: max(1rem, env(safe-area-inset-bottom));
-}
-
 .timer-page {
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr);
     justify-items: center;
     gap: clamp(.5rem, 1.5vh, 1rem);
-    min-block-size: calc(100dvh - max(1rem, env(safe-area-inset-bottom)));
+    /* One screen with #app's end room: the controls end above the help + theme pair. */
+    min-block-size: calc(100dvh - var(--app-end));
     padding-block-start: max(.5rem, env(safe-area-inset-top));
 }
 
@@ -303,6 +300,19 @@
     inline-size: min(100% - 14rem, 48rem);
     inset-block-start: var(--name-drop, 0px);
     padding-block-start: .5rem;
+}
+
+/* On a narrow (portrait) screen that would leave the name a sliver: it takes the full width.
+   It still clears the corner buttons, since it comes down to just above the digits. The controls
+   there reach the right edge, so they end above the theme button fixed in the corner. */
+@media (max-width: 30rem) {
+    #app:fullscreen .timer-heading {
+        inline-size: 100%;
+    }
+
+    #app:fullscreen .timer-page {
+        padding-block-end: calc(var(--control-size) + .5rem + max(1rem, env(safe-area-inset-bottom)));
+    }
 }
 
 /* A window only a strip tall keeps all of it for the digits. */

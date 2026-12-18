@@ -3,6 +3,12 @@
 이 프로젝트의 주요 변경 사항을 버전별로 적습니다.
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를, 버전 번호는 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
+## [Unreleased]
+
+### Fixed
+
+- 좁은 세로 화면(폭 480px 이하)의 전체 화면에서 타이머 이름이 몇 글자 폭으로 좁아져 세로로 길게 늘어나고, 재개·초기화 버튼이 화면 밖으로 밀리던 문제.
+
 ## [1.3.0] - 2026-12-08
 
 성능 개선과 코드 구조 정리. 화면과 동작은 바뀌지 않습니다.
@@ -120,6 +126,7 @@
 - 링크 미리보기(Open Graph) 이미지.
 - 분·초 단위로 보기.
 
+[Unreleased]: https://github.com/sihyeon10222/OnlineTimer/compare/v1.3.0...HEAD
 [1.3.0]: https://github.com/sihyeon10222/OnlineTimer/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/sihyeon10222/OnlineTimer/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/sihyeon10222/OnlineTimer/compare/v1.0.0...v1.1.0
