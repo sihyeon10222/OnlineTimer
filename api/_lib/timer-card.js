@@ -47,7 +47,7 @@ export async function convexUrl(origin) {
     // Production deploy keys name the deployment: "prod:happy-otter-123|…".
     const deployment = /^prod:([a-z0-9-]+)\|/.exec(process.env.CONVEX_DEPLOY_KEY ?? '')?.[1];
     if (deployment) return `https://${deployment}.convex.cloud`;
-    // The build writes the URL it used next to the site (see vite.config.js). It does not change
+    // The build writes the URL it used next to the site (see config/vite.config.js). It does not change
     // while this instance runs, so read it once.
     if (cachedUrl) return cachedUrl;
     const response = await fetch(new URL('/convex.json', origin), { signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS) });

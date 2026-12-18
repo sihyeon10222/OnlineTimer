@@ -9,7 +9,7 @@
 
     // A server timer's address, or a saved list with server timers in it, needs the Convex client
     // (which the page otherwise loads later) and its backend at once: fetch the client alongside
-    // the page's own script and open the connection now. The build names both (vite.config.js).
+    // the page's own script and open the connection now. The build names both (config/vite.config.js).
     var client = document.querySelector('meta[name="convex-client"]');
     var origin = document.querySelector('meta[name="convex-origin"]');
     var needed = location.hash.indexOf('#/live/') === 0 || location.hash.indexOf('#s/') === 0 || /^\/s\//.test(location.pathname);

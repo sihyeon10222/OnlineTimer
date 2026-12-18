@@ -5,12 +5,12 @@
     "license": "UNLICENSED",
     "type": "module",
     "scripts": {
-        "dev": "vite",
-        "build": "vite build",
-        "preview": "vite preview",
+        "dev": "vite --config config/vite.config.js",
+        "build": "vite build --config config/vite.config.js",
+        "preview": "vite preview --config config/vite.config.js",
         "lint": "eslint .",
         "test": "node --test 'tests/unit/**/*.test.js'",
-        "test:e2e": "playwright test",
+        "test:e2e": "playwright test -c tests/playwright.config.js",
         "dev:backend": "convex dev"
     },
     "devDependencies": {

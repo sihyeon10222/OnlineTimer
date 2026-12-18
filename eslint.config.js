@@ -35,7 +35,7 @@ export default [
         languageOptions: { globals: { ...globals.browser, ...globals.node } }
     },
     {
-        files: ['api/**/*.js', 'convex/**/*.js', '*.config.js', 'tests/**/*.js'],
+        files: ['api/**/*.js', 'convex/**/*.js', 'config/**/*.js', 'tests/**/*.js'],
         languageOptions: { globals: globals.node }
     },
     {
