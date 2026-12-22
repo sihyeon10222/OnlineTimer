@@ -9,7 +9,7 @@ import { el, setText, show } from '../../lib/dom.js';
 import { formatDate } from '../../lib/format.js';
 import { modeNames, siteTitle, statusNames } from '../../lib/messages.js';
 import { setActionLabel } from '../../ui/tooltip.js';
-import { handleAlarm, updateAlarmButton } from './alarm.js';
+import { handleAlarm, keepAwake, updateAlarmButton } from './alarm.js';
 import { clockFitObserver, renderTime } from './clock.js';
 
 // Actions inside the closed timer menu cannot take focus, so dialogs return it to the menu button.
@@ -107,6 +107,7 @@ export function updateTimerFrame(current, reading) {
         display.style.removeProperty('--timer-fit');
         display.classList.remove('finished');
         show('timer-info', false);
+        keepAwake(false); // deleted while its tab was hidden: nothing is going to ring
         clockFitObserver.disconnect();
         current.displayParts = undefined;
         current.lastStatus = undefined;
@@ -134,7 +135,7 @@ export function updateTimerFrame(current, reading) {
         current.startedAt = timer.startedAt;
     }
     handleAlarm(current, reading);
-    if (reading.status === 'running' || reading.status === 'waiting') requestFrame();
+    if (reading.status === 'running' || reading.status === 'waiting') requestFrame(reading.endAt && reading.valueMs);
 }
 
 export function initTimerView() {

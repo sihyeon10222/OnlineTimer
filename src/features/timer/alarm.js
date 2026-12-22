@@ -1,9 +1,33 @@
 // The end alarm: a short tone and a notification when a countdown finishes.
+import { isCountdown } from '../../../shared/timer-model.js';
 import { state } from '../../app/state.js';
 import { el, setText } from '../../lib/dom.js';
 import { setActionLabel } from '../../ui/tooltip.js';
 
 let audio;
+
+// Safari stops a hidden tab altogether, its timers included, unless the tab is playing sound; an
+// audio context that is only switched on, or plays pure silence, does not count. So while the
+// alarm is on and its countdown runs out of sight, a tone far too low and faint to hear keeps the
+// tab running. Only then: a tab that plays sound can also keep the computer from going to sleep.
+const HUM = { frequency: 30, gain: 0.0002 };
+let hum;
+
+export function keepAwake(on) {
+    if (on === Boolean(hum)) return;
+    if (on) {
+        if (audio?.state !== 'running') return; // the alarm is off
+        const gain = audio.createGain();
+        hum = audio.createOscillator();
+        hum.frequency.value = HUM.frequency;
+        gain.gain.value = HUM.gain;
+        hum.connect(gain).connect(audio.destination);
+        hum.start();
+    } else {
+        hum.stop(audio.currentTime + 1.5); // outlasts the alarm, when that is what ends it
+        hum = undefined;
+    }
+}
 
 export function updateAlarmButton() {
     const enabled = Boolean(audio && audio.state === 'running');
@@ -18,6 +42,7 @@ async function toggleAlarm() {
     if (audio?.state === 'running') {
         try { await audio.close(); } catch { /* The context may already be closed. */ }
         audio = null;
+        hum = undefined;
         updateAlarmButton();
         return;
     }
@@ -36,6 +61,7 @@ async function toggleAlarm() {
 }
 
 export function handleAlarm(current, reading) {
+    keepAwake(document.hidden && isCountdown(current.timer) && reading.status === 'running');
     if (current.isLive && !current.online) return;
     if (reading.status === 'running') {
         current.observedEnd = reading.endAt;
@@ -63,4 +89,8 @@ export function handleAlarm(current, reading) {
 
 export function initAlarm() {
     el('alarm-btn').onclick = toggleAlarm;
+    // Back in sight, whatever became of the timer meanwhile.
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) keepAwake(false);
+    });
 }
