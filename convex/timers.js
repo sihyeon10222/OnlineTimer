@@ -148,8 +148,8 @@ export const getMany = query({
     }
 });
 
-// Link previews: where a short link leads and, for a live timer, the timer itself, in one
-// question. Nothing here that resolveShare and get do not already answer.
+// Opening a short link, and its preview: where the link leads and, for a live timer, the timer
+// itself, in one question. Nothing here that resolveShare and get do not already answer.
 export const card = query({
     args: { code: v.string() },
     handler: async (ctx, { code }) => {

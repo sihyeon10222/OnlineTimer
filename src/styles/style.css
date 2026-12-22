@@ -2,6 +2,22 @@
  * Online Timer — plain white (light) or black (dark) page.
  * The numbers are the only large thing; everything else is small, quiet text.
  */
+
+/* Where the page is looked at from (−1…1, right and down positive). tilt.js writes both on each
+   element that uses them, and they are not inherited: an inherited value changing on every frame
+   would restyle everything below it, which was most of the cost of the tilt. */
+@property --tilt-x {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --tilt-y {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
 :root {
     color-scheme: light;
     scrollbar-gutter: stable;
@@ -23,9 +39,6 @@
     --shadow-menu: 0 12px 36px rgb(0 0 0 / .12), 0 2px 6px rgb(0 0 0 / .06);
     /* Depth: light falls from above, so raised things are a little lighter on top and cast a
        soft shadow below; glass panels let what is behind them show through, blurred. */
-    /* Where the page is looked at from (−1…1, right and down positive); written by tilt.js. */
-    --tilt-x: 0;
-    --tilt-y: 0;
     --primary-face: linear-gradient(#2e2e2e, #000000);
     --shadow-raised: 0 1px 1px rgb(0 0 0 / .14), 0 6px 14px -4px rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .16);
     --shadow-soft: 0 1px 2px rgb(0 0 0 / .1), 0 4px 10px -2px rgb(0 0 0 / .1);
@@ -35,15 +48,15 @@
     /*
      * Liquid glass, for buttons and switches: a clear tinted pane (what passes behind shows
      * through, softened), a bright rim where light catches its top edge and a dim one below.
-     * The rim follows the tilt, so the light slides around the edge as the page turns. --glow
-     * is the light that gathers under the pointer or a finger (see glass.js).
+     * The rim follows the tilt, so the light slides around the edge as the page turns (drawn
+     * where the panes are, below). --glow is the light that gathers under the pointer or a
+     * finger (see glass.js).
      */
     --pane: rgb(0 0 0 / .055);
     --pane-lit: rgb(0 0 0 / .085);
     --pane-blur: blur(12px) saturate(1.7);
-    --rim:
-        inset calc(var(--tilt-x) * -1px) calc(1px - var(--tilt-y) * .6px) 0 rgb(255 255 255 / .85),
-        inset calc(var(--tilt-x) * 1px) calc(-1px - var(--tilt-y) * .6px) 0 rgb(0 0 0 / .07);
+    --rim-light: rgb(255 255 255 / .85);
+    --rim-shade: rgb(0 0 0 / .07);
     --glow: rgb(255 255 255 / .95);
     --glow-on-primary: rgb(255 255 255 / .3);
 
@@ -110,9 +123,8 @@ body.dark-mode {
     --glass: color-mix(in srgb, #161616 72%, transparent);
     --pane: rgb(255 255 255 / .08);
     --pane-lit: rgb(255 255 255 / .13);
-    --rim:
-        inset calc(var(--tilt-x) * -1px) calc(1px - var(--tilt-y) * .6px) 0 rgb(255 255 255 / .16),
-        inset calc(var(--tilt-x) * 1px) calc(-1px - var(--tilt-y) * .6px) 0 rgb(0 0 0 / .5);
+    --rim-light: rgb(255 255 255 / .16);
+    --rim-shade: rgb(0 0 0 / .5);
     --glow: rgb(255 255 255 / .2);
     --glow-on-primary: rgb(0 0 0 / .16);
 }
@@ -134,13 +146,10 @@ body {
 
 /*
  * 3D. tilt.js writes --tilt-x / --tilt-y from the mouse or the gyroscope. The digits turn to
- * face that way (--turn-*), in perspective; everything else shifts a few pixels by its depth
- * (--float, below). The digits themselves stay plain: no sides, no shadows.
+ * face that way, in perspective (.dial, .timer-clock); everything else shifts a few pixels by its
+ * depth (--float, below). The digits themselves stay plain: no sides, no shadows. Whatever uses
+ * the two numbers has to be on tilt.js's list (TILTED).
  */
-body {
-    --turn-y: calc(var(--tilt-x) * 13deg);
-    --turn-x: calc(var(--tilt-y) * -10deg);
-}
 
 /* Parallax: nearer things (positive --float) follow the tilt, further ones go against it.
    Small text is only ever shifted, never turned, so it stays sharp. */
@@ -322,8 +331,16 @@ a {
     background: var(--pane);
     -webkit-backdrop-filter: var(--pane-blur);
     backdrop-filter: var(--pane-blur);
-    box-shadow: var(--rim), var(--shadow-soft);
+    --shadow-under: var(--shadow-soft);
     color: var(--text);
+}
+
+/* The rim is worked out here, on the panes themselves, because the tilt is written on them. */
+.secondary-btn, .segmented.pills {
+    box-shadow:
+        inset calc(var(--tilt-x) * -1px) calc(1px - var(--tilt-y) * .6px) 0 var(--rim-light),
+        inset calc(var(--tilt-x) * 1px) calc(-1px - var(--tilt-y) * .6px) 0 var(--rim-shade),
+        var(--shadow-under);
 }
 
 .icon-btn {
@@ -564,7 +581,7 @@ button:disabled {
     background: var(--pane);
     -webkit-backdrop-filter: var(--pane-blur);
     backdrop-filter: var(--pane-blur);
-    box-shadow: var(--rim), var(--shadow-well);
+    --shadow-under: var(--shadow-well);
 }
 
 .segmented.pills::before {

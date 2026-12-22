@@ -10,7 +10,8 @@ test.beforeEach(async ({ page }) => {
 const pausedTimer = () => encodeSnapshot(normalizeLegacy(
     { type: 'countdown', active: false, pauseTime: 754, duration: 3600, timerName: '회의 발표' }, Date.now()
 ));
-const tilt = page => page.evaluate(() => ['--tilt-x', '--tilt-y'].map(name => Number(document.documentElement.style.getPropertyValue(name) || 0)));
+// The numbers are written on each element that moves; the clock's display is one of them.
+const tilt = page => page.evaluate(() => ['--tilt-x', '--tilt-y'].map(name => Number(document.getElementById('timer-display').style.getPropertyValue(name) || 0)));
 // How far the element is turned sideways (0 when it faces straight ahead): the matrix term that
 // only a rotation about the vertical axis fills in.
 const turn = (page, selector) => page.locator(selector).evaluate(element => {
@@ -49,6 +50,28 @@ test.describe('mouse', () => {
         // The buttons stay where they can be pressed.
         await page.locator('#toggle-btn').click();
         await expect(page.locator('#toggle-label')).toHaveText('일시정지');
+    });
+
+    test('only what moves is told of the tilt, and a clock built while tilted is turned too', async ({ page }) => {
+        await page.goto(`/${pausedTimer()}`);
+        await expect(page.locator('.timer-clock')).toBeVisible();
+        const rim = () => page.locator('#display-modes').evaluate(pane => getComputedStyle(pane).boxShadow);
+        const flat = await rim();
+        await page.mouse.move(1270, 10, { steps: 4 });
+        await expect.poll(async () => (await tilt(page))[0]).toBeGreaterThan(0.9);
+        // The light slides around the glass, the controls shift, and the digits turn...
+        expect(await rim()).not.toBe(flat);
+        expect(await page.locator('#controls').evaluate(element => getComputedStyle(element).translate)).toMatch(/^1[4-6]/);
+        // ...while the page itself and what is inside the moving parts carry nothing: a value
+        // inherited by everything would restyle everything on every frame.
+        expect(await page.evaluate(() => [document.documentElement, document.body, document.querySelector('.reel')]
+            .map(element => getComputedStyle(element).getPropertyValue('--tilt-x')))).toEqual(['0', '0', '0']);
+        // Another unit builds the digits anew: they face the same way at once.
+        const turned = await page.evaluate(() => {
+            document.getElementById('mode-minutes-btn').click();
+            return getComputedStyle(document.querySelector('.timer-clock')).transform;
+        });
+        expect(turned).toMatch(/^matrix3d/);
     });
 
     test('a mouse left still lets the page come back to rest, and the next move tilts it again', async ({ page }) => {

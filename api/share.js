@@ -1,5 +1,6 @@
 // /s/CODE (rewritten here by vercel.json): the app's own page with link-preview tags for this
-// timer. Previews read the tags; people get the app, which turns the path into #s/CODE.
+// timer. Previews read the tags. A person's browser is given the static page instead, and only
+// comes here when it does not say it is one; the app turns the path into #s/CODE either way.
 import { DEFAULT_CARD, UNITS, loadCard, requestOrigin } from './_lib/timer-card.js';
 import { SHARE_CODE } from '../shared/timer-model.js';
 

@@ -17,8 +17,10 @@
     text-align: center;
 }
 
-/* The heading stays for screen readers and focus, but is not shown. */
+/* The heading stays for screen readers and focus, but is not shown. Its weight is one the page
+   already uses: the default bold would fetch a third weight of the Korean font for unseen text. */
 .create-title {
+    font-weight: 600;
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -81,7 +83,7 @@
     gap: 0;
     inline-size: 100%;
     /* The digits turn with the tilt, like the clock on the timer screen. */
-    transform: perspective(200cqi) rotateX(var(--turn-x)) rotateY(var(--turn-y));
+    transform: perspective(200cqi) rotateX(calc(var(--tilt-y) * -10deg)) rotateY(calc(var(--tilt-x) * 13deg));
 }
 
 /* A field being typed in holds still: the caret has to sit on the digits. */

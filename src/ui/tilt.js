@@ -1,10 +1,10 @@
 // Tilt: where the page is being looked at from, as two numbers from −1 to 1.
 //
 // On a computer it follows the mouse; on a phone or tablet, how the device is held (gyroscope).
-// The numbers are written to <html> as --tilt-x and --tilt-y (right and down are positive), and
-// the stylesheets do the rest: the digits turn to face that way, in perspective, and the things
-// around them shift a few pixels by depth. With reduced motion both stay at 0, which is
-// also what every page looks like before the first movement.
+// The numbers are written as --tilt-x and --tilt-y (right and down are positive) on the elements
+// that move, and the stylesheets do the rest: the digits turn to face that way, in perspective,
+// and the things around them shift a few pixels by depth. With reduced motion both stay at 0,
+// which is also what every page looks like before the first movement.
 //
 // An Apple Pencil held over an iPad's screen (hovering, not touching) is a pointer too: it
 // tilts the page exactly as a mouse does. A pen touching the screen is a hand on the page,
@@ -27,14 +27,27 @@ let frame;
 let last = 0;
 let follow = FOLLOW;
 
-// Written on <html>, so every write restyles the page: skip the ones that change nothing (the
-// last frames of an ease round to the same value).
+// Every element whose style uses the two numbers. They are written on each of these rather than
+// once on <html>: from there they would be inherited by the whole page, and every frame would
+// restyle all of it (style.css registers them as not inherited). All of them are in the page from
+// the start; the clock's digits, which are not, take theirs from the display.
+const TILTED = [
+    '.timer-type-selector', '.create-mode-selector', '.presets', '.name-field', '.create-action', '.dial',
+    '.timer-heading', '.timer-display', '.timer-controls', '.timer-info',
+    '.segmented.pills', '.secondary-btn'
+].join();
+const tilted = document.querySelectorAll(TILTED);
+
+// The last frames of an ease round to the same value: skip the writes that change nothing.
 const written = { x: '', y: '' };
+function put(name, value) {
+    for (const element of tilted) element.style.setProperty(name, value);
+}
 function write() {
     const x = shown.x.toFixed(3);
     const y = shown.y.toFixed(3);
-    if (x !== written.x) root.style.setProperty('--tilt-x', written.x = x);
-    if (y !== written.y) root.style.setProperty('--tilt-y', written.y = y);
+    if (x !== written.x) put('--tilt-x', written.x = x);
+    if (y !== written.y) put('--tilt-y', written.y = y);
 }
 
 function step(time) {

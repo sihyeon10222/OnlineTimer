@@ -175,7 +175,11 @@
  * display, so the turned clock stays inside the room the fit below leaves around it at any size.
  */
 .timer-clock {
-    transform: perspective(140cqi) rotateX(var(--turn-x)) rotateY(var(--turn-y));
+    /* Built anew with each unit, so it takes the tilt from the display, which stays. */
+    --tilt-x: inherit;
+    --tilt-y: inherit;
+
+    transform: perspective(140cqi) rotateX(calc(var(--tilt-y) * -10deg)) rotateY(calc(var(--tilt-x) * 13deg));
     display: flex;
     inline-size: max-content;
     font-size: min(var(--clock-height-limit), var(--clock-fit-size, calc(75cqi / var(--timer-fit, 5.5))), calc(135cqi / var(--timer-fit, 5.5)));
@@ -217,11 +221,27 @@
 }
 
 .timer-ms {
+    position: relative;
+    display: inline-block;
     margin-inline-start: .1em;
     font-size: .36em;
 }
 
+/* The hundredths change on every frame. Unseen zeros keep their place in the row (digits are all
+   one width), and the real ones are drawn over them in a contained box, so a change lays out two
+   digits instead of the whole clock. */
 .timer-ms::before {
+    visibility: hidden;
+    content: ".00";
+}
+
+.timer-ms > span {
+    position: absolute;
+    inset: 0;
+    contain: size layout style;
+}
+
+.timer-ms > span::before {
     content: ".";
 }
 

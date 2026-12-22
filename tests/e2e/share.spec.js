@@ -67,3 +67,52 @@ test('without an image clipboard the page says so', async ({ page }) => {
     await page.locator('#share-shot-btn').click();
     await expect(page.locator('#timer-feedback')).toHaveText('이 브라우저에서는 이미지를 클립보드에 복사할 수 없습니다.');
 });
+
+test('a short link shows its timer from the first answer, before the live connection is made', async ({ page }) => {
+    const roomId = 'c'.repeat(32);
+    const asked = [];
+    await page.routeWebSocket(/\/sync$/, () => { /* accepted, but never answers */ });
+    await page.route('**/api/query', async route => {
+        const { path } = route.request().postDataJSON();
+        asked.push(path);
+        const value = path === 'timers:clock' ? Date.now() : path !== 'timers:card' ? null : {
+            target: { role: 'view', roomId },
+            timer: {
+                roomId, revision: 2, name: '주간 회의', mode: 'duration', durationMs: 1_800_000, targetAt: 0,
+                phase: 'paused', valueMs: 754_000, anchorAt: 0, startedAt: Date.now() - 60_000, hasPin: false
+            }
+        };
+        // The connection is left hanging, so nothing but these two answers can show the timer.
+        if (value !== null) await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { status: 'success', value } });
+    });
+    await page.goto('/#s/ABCDEFGHIJKLMNOPQRSTUV');
+    await expect(page.locator('.timer-clock')).toHaveText('00:12:3400');
+    await expect(page.locator('#timer-name-display')).toHaveText('주간 회의');
+    // Both were asked at once, and the page does not claim a lost connection meanwhile.
+    expect(asked.slice(0, 2).sort()).toEqual(['timers:card', 'timers:clock']);
+    // The tab is named as the link's preview is; home has the site's own name again.
+    await expect(page).toHaveTitle('주간 회의 · 일시정지');
+    await page.locator('#back-to-home').click();
+    await expect(page).toHaveTitle('Online Timer | 웹 타이머');
+});
+
+test('running hundredths change two digits in place, not the clock around them', async ({ page }) => {
+    await page.goto(`/${pausedTimer()}`);
+    await page.locator('#toggle-btn').click();
+    await expect(page.locator('#toggle-label')).toHaveText('일시정지');
+    const [kept, widths, values] = await page.evaluate(async () => {
+        const clock = document.querySelector('.timer-clock');
+        const digits = document.querySelector('.timer-ms > span').firstChild;
+        const widths = new Set();
+        const values = new Set();
+        for (let frame = 0; frame < 30; frame += 1) {
+            await new Promise(requestAnimationFrame);
+            widths.add(clock.offsetWidth);
+            values.add(document.querySelector('.timer-ms').textContent);
+        }
+        return [digits.isConnected, widths.size, values.size];
+    });
+    expect(kept).toBe(true);
+    expect(widths).toBe(1);
+    expect(values).toBeGreaterThan(5);
+});

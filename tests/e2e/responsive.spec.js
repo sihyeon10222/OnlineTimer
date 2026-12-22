@@ -362,7 +362,7 @@ test('a shared timer uses a skeleton until its clock is ready', async ({ page })
         await gate;
         await route.fulfill({
             headers: { 'access-control-allow-origin': '*' },
-            json: { status: 'success', value: { role: 'snapshot', snapshot: encodeSnapshot(timer).slice(2) } }
+            json: { status: 'success', value: { target: { role: 'snapshot', snapshot: encodeSnapshot(timer).slice(2) }, timer: null } }
         });
     });
     try {

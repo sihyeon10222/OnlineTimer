@@ -7,7 +7,7 @@ let convex;
 
 // Functions are named as "file:function" strings, which the clients take as they are, rather than
 // with makeFunctionReference: that would load convex/server, half again the client's size.
-const api = Object.fromEntries(['get', 'getMany', 'create', 'apply', 'authorize', 'share', 'resolveShare', 'setPin', 'unlock', 'remove', 'clock']
+const api = Object.fromEntries(['get', 'getMany', 'card', 'create', 'apply', 'authorize', 'share', 'setPin', 'unlock', 'remove', 'clock']
     .map(name => [name, `timers:${name}`]));
 
 // Loads the client once. A failed load (offline, or a newer deploy replaced the file) is not
@@ -130,8 +130,9 @@ export function createShareLink(destination) {
     return written('share', { destination }, () => mutation('share', { destination }));
 }
 
-export function resolveShareLink(code) {
-    return query('resolveShare', { code });
+// Where a short link leads and the timer there, in one question: { target, timer }, or null.
+export function openShareLink(code) {
+    return query('card', { code });
 }
 
 export function createLiveTimer(args) {

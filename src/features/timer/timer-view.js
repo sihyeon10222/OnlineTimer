@@ -7,7 +7,7 @@ import { nowFor } from '../../app/session.js';
 import { state } from '../../app/state.js';
 import { el, setText, show } from '../../lib/dom.js';
 import { formatDate } from '../../lib/format.js';
-import { modeNames, statusNames } from '../../lib/messages.js';
+import { modeNames, siteTitle, statusNames } from '../../lib/messages.js';
 import { setActionLabel } from '../../ui/tooltip.js';
 import { handleAlarm, updateAlarmButton } from './alarm.js';
 import { clockFitObserver, renderTime } from './clock.js';
@@ -34,6 +34,9 @@ function changeStatus(current, reading) {
     const typeLabel = el('timer-type-label');
     setText(typeLabel, reading ? `${modeNames[current.timer.mode]} · ${statusNames[reading.status]}` : '');
     typeLabel.dataset.state = reading?.status || '';
+    // The tab carries a server timer's name and state, as its link preview does (api/share.js).
+    if (!current.isLive) document.title = siteTitle;
+    else if (reading) document.title = `${current.timer.name || modeNames[current.timer.mode]} · ${statusNames[reading.status]}`;
     show('retry-btn', current.isLive && state === 'offline');
 }
 

@@ -35,9 +35,17 @@ export function cacheEntries(key) {
 }
 
 export function writeCache(key, id, entry) {
+    writeCacheEntries(key, { [id]: entry });
+}
+
+// Several at once is one write, so other tabs hear of one change rather than one per entry.
+export function writeCacheEntries(key, changes) {
     const entries = cacheEntries(key);
-    delete entries[id];
-    if (entry) entries[id] = { ...entry, savedAt: Date.now() };
+    const savedAt = Date.now();
+    for (const [id, entry] of Object.entries(changes)) {
+        delete entries[id];
+        if (entry) entries[id] = { ...entry, savedAt };
+    }
     // Keep the most recent ones only.
     const kept = Object.entries(entries).sort(([, a], [, b]) => (b.savedAt ?? 0) - (a.savedAt ?? 0)).slice(0, CACHE_LIMIT);
     write(key, Object.fromEntries(kept));

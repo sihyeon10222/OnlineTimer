@@ -2,7 +2,7 @@
 import { isCountdown } from '../../../shared/timer-model.js';
 import { renderFrame } from '../../app/loop.js';
 import { state } from '../../app/state.js';
-import { el, setText } from '../../lib/dom.js';
+import { el } from '../../lib/dom.js';
 import { clockNumber, clockTime, pad } from '../../lib/format.js';
 import { setReels } from '../../ui/reels.js';
 
@@ -72,7 +72,8 @@ export function renderTime(current, display, valueMs) {
         const minutesMarkup = state.displayMode === 'minutes' ? `<span class="timer-clock-part"><span data-minutes></span>${unit('분')} </span>` : '';
         const secondsUnit = state.displayMode === 'normal' ? '' : unit('초');
         // Hundredths only in the normal clock; minute and second counts stay whole.
-        const fractionMarkup = state.displayMode === 'normal' ? '<span class="timer-ms" data-fraction></span>' : '';
+        // They change on every frame, so they are drawn in a box of their own (timer-view.css).
+        const fractionMarkup = state.displayMode === 'normal' ? '<span class="timer-ms"><span data-fraction>00</span></span>' : '';
         display.innerHTML = `<span class="timer-clock" aria-hidden="true">${dayMarkup}${minutesMarkup}<span class="timer-clock-part"><span data-time></span>${fractionMarkup}${secondsUnit}</span></span>`;
         parts = current.displayParts = {
             mode: state.displayMode, showDays,
@@ -80,7 +81,7 @@ export function renderTime(current, display, valueMs) {
             days: display.querySelector('[data-days]'),
             minutes: display.querySelector('[data-minutes]'),
             time: display.querySelector('[data-time]'),
-            fraction: display.querySelector('[data-fraction]')
+            fraction: display.querySelector('[data-fraction]')?.firstChild
         };
         clockFitObserver.disconnect();
         clockFitObserver.observe(display);
@@ -124,7 +125,11 @@ export function renderTime(current, display, valueMs) {
         display.setAttribute('aria-label', label);
         parts.total = total;
     }
-    if (parts.fraction) setText(parts.fraction, pad(Math.floor(valueMs / 10) % 100));
+    if (parts.fraction) {
+        // The text itself is changed, not replaced: a new node would restyle what is around it.
+        const fraction = pad(Math.floor(valueMs / 10) % 100);
+        if (parts.fraction.data !== fraction) parts.fraction.data = fraction;
+    }
     current.reelsShown = true;
 }
 

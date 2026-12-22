@@ -5,6 +5,24 @@
     "rewrites": [
         {
             "source": "/s/:code",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "sec-fetch-dest",
+                    "value": "document"
+                }
+            ],
+            "missing": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": ".*([Bb]ot|[Cc]rawl|[Ss]pider|[Ss]crap|[Pp]review|[Hh]eadless|facebookexternalhit|WhatsApp).*"
+                }
+            ],
+            "destination": "/index.html"
+        },
+        {
+            "source": "/s/:code",
             "destination": "/api/share?code=:code"
         }
     ],
@@ -54,6 +72,15 @@
                 {
                     "key": "Permissions-Policy",
                     "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+                }
+            ]
+        },
+        {
+            "source": "/assets/(.*)",
+            "headers": [
+                {
+                    "key": "Cache-Control",
+                    "value": "public, max-age=31536000, immutable"
                 }
             ]
         },

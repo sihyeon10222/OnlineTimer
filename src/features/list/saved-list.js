@@ -5,10 +5,12 @@ import { state } from '../../app/state.js';
 import { el, motionTiming, reducedMotion, setText, show } from '../../lib/dom.js';
 import { wholeTime } from '../../lib/format.js';
 import { message, modeNames, statusNames } from '../../lib/messages.js';
-import { CACHE_KEY, cacheEntries, forgetTimer, getList, read, write, writeCache } from '../../lib/storage.js';
+import { CACHE_KEY, cacheEntries, forgetTimer, getList, read, write, writeCacheEntries } from '../../lib/storage.js';
 import { parseLiveHash } from '../../services/links.js';
 import { getLiveTimers, measureServerClock, removeLiveTimer } from '../../services/live.js';
 import { VIEWED_KEY, viewedTimers } from './saved-store.js';
+
+const LIST_KEYS = ['liveTimers', 'timerList', VIEWED_KEY];
 
 function setRemovalConfirmation(button, confirming) {
     button.classList.toggle('confirming', confirming);
@@ -137,14 +139,27 @@ async function refreshListStates(minimumGap) {
     try {
         const [clock, timers] = await Promise.all([measureServerClock(), getLiveTimers(ids)]);
         const offset = Math.round(clock.epoch + performance.now() - clock.at - Date.now());
+        const seen = {};
         timers.forEach((timer, index) => {
             listStates.set(ids[index], timer ? { timer, offset } : { missing: true });
-            if (timer) writeCache(CACHE_KEY, ids[index], { timer, offset });
+            if (timer) seen[ids[index]] = { timer, offset };
         });
+        writeCacheEntries(CACHE_KEY, seen);
         // Show the answers now rather than at the next second.
         listUpdatedAt = -1;
         if (!state.session) updateList();
     } catch { /* No server: the list keeps counting from the last state it knew. */ }
+}
+
+// The offline copy is at least as recent as what the list knew (an open timer keeps it current).
+function readCachedStates(roomIds) {
+    const cached = cacheEntries(CACHE_KEY);
+    for (const roomId of roomIds) {
+        const entry = cached[roomId];
+        if (entry?.timer && typeof entry.timer.revision === 'number') {
+            listStates.set(roomId, { timer: entry.timer, offset: Number(entry.offset) || 0 });
+        }
+    }
 }
 
 let listUpdatedAt = -1;
@@ -170,14 +185,7 @@ export function renderLists(animate = false) {
         ...viewed.map((item, index) => listItem(item, 'viewed', live.length + local.length + index))
     );
     show('viewed-section', Boolean(viewed.length));
-    // The offline copy is at least as recent as what the list knew (an open timer keeps it current).
-    const cached = cacheEntries(CACHE_KEY);
-    for (const roomId of [...live.map(item => parseLiveHash(item.hash).roomId), ...viewed.map(item => item.id)]) {
-        const entry = cached[roomId];
-        if (entry?.timer && typeof entry.timer.revision === 'number') {
-            listStates.set(roomId, { timer: entry.timer, offset: Number(entry.offset) || 0 });
-        }
-    }
+    readCachedStates([...live.map(item => parseLiveHash(item.hash).roomId), ...viewed.map(item => item.id)]);
     const hasTimers = Boolean(live.length + local.length);
     show('timer-list-container', hasTimers);
     show('timer-list-empty', !hasTimers);
@@ -230,7 +238,16 @@ export function initSavedList() {
         event.currentTarget.setAttribute('aria-expanded', !panel.inert);
     };
 
-    window.addEventListener('storage', () => {
-        if (!state.session) renderLists(true);
+    // Another tab changed something. Only a change to the lists themselves rebuilds the rows; the
+    // state of a timer shows in the row it already has.
+    window.addEventListener('storage', ({ key }) => {
+        if (state.session) return;
+        if (key === null || LIST_KEYS.includes(key)) {
+            renderLists(true);
+        } else if (key === CACHE_KEY || key.startsWith('timer_state_')) {
+            readCachedStates([...el('timer-list-section').querySelectorAll('[data-live-id]')].map(item => item.dataset.liveId));
+            listUpdatedAt = -1;
+            updateList();
+        }
     });
 }

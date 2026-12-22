@@ -43,6 +43,52 @@ test.describe('saved list', () => {
         await expect(rows.nth(0).locator('.timer-list-time')).not.toHaveText(first, { timeout: 3000 });
     });
 
+    test('another tab changing a timer updates its row; only a changed list rebuilds the rows', async ({ page, context }) => {
+        await seed(page);
+        const rows = page.locator('.timer-list-item');
+        await expect(rows).toHaveCount(2);
+        await rows.nth(0).evaluate(row => { row.kept = true; });
+        const other = await context.newPage();
+        await other.route('**/api/query', route => route.abort());
+        await other.goto('/');
+        // The other tab saw the server timer pause with 20 minutes left.
+        await other.evaluate(room => {
+            const cache = JSON.parse(localStorage.getItem('liveCache'));
+            Object.assign(cache[room].timer, { revision: 4, phase: 'paused', valueMs: 1_200_000, anchorAt: 0 });
+            localStorage.setItem('liveCache', JSON.stringify(cache));
+        }, ROOM);
+        await expect(rows.nth(0).locator('.timer-list-time')).toHaveText('00:20:00 · 일시정지');
+        expect(await rows.nth(0).evaluate(row => row.kept)).toBe(true);
+        // A timer leaving the list takes its row with it.
+        await other.evaluate(() => localStorage.setItem('timerList', '[]'));
+        await expect(rows).toHaveCount(1);
+    });
+
+    test('a refresh of many server timers is kept with one write', async ({ page }) => {
+        const rooms = Array.from({ length: 12 }, (_, index) => index.toString(16).padStart(32, '0'));
+        const now = Date.now();
+        await page.route('**/api/query', async route => {
+            const { path, args: [args] } = route.request().postDataJSON();
+            const value = path === 'timers:clock' ? Date.now() : args.roomIds.map(roomId => ({
+                roomId, revision: 1, name: '', mode: 'duration', durationMs: 600_000, targetAt: 0,
+                phase: 'paused', valueMs: 300_000, anchorAt: 0, startedAt: now, hasPin: false
+            }));
+            await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { status: 'success', value } });
+        });
+        await page.addInitScript(rooms => {
+            localStorage.setItem('liveTimers', JSON.stringify(rooms.map(room => ({ id: room, name: room.slice(-2), mode: 'duration', hash: `#/live/${room}/control/${'b'.repeat(64)}` }))));
+            window.cacheWrites = 0;
+            const setItem = Storage.prototype.setItem;
+            Storage.prototype.setItem = function (key, value) {
+                if (key === 'liveCache') window.cacheWrites += 1;
+                return setItem.call(this, key, value);
+            };
+        }, rooms);
+        await page.goto('/');
+        await expect(page.locator('.timer-list-time').getByText('00:05:00 · 일시정지')).toHaveCount(12);
+        expect(await page.evaluate(() => [window.cacheWrites, Object.keys(JSON.parse(localStorage.getItem('liveCache'))).length])).toEqual([1, 12]);
+    });
+
     test('the name travels to the heading and back, and nothing is left named', async ({ page }) => {
         await seed(page);
         // How far the name travels, in pixels: where its moving box starts, against where the

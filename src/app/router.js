@@ -6,6 +6,7 @@ import { savedAccess } from '../features/list/saved-store.js';
 import { clockPreview, setDisplayMode } from '../features/timer/clock.js';
 import { render } from '../features/timer/timer-view.js';
 import { el, reducedMotion, setText, show } from '../lib/dom.js';
+import { siteTitle } from '../lib/messages.js';
 import { parseLiveHash, parseShareHash } from '../services/links.js';
 import { hideTooltip } from '../ui/tooltip.js';
 import { followList } from './loop.js';
@@ -68,6 +69,7 @@ export function openRoute() {
     // The tap-the-digits hint belongs to the timer screen.
     if (hash) scheduleClockHint(clockPreview); else cancelClockHint();
     if (!hash) {
+        document.title = siteTitle;
         if (document.fullscreenElement === el('app')) void document.exitFullscreen().catch(() => {});
         renderLists(!routeMove);
         followList();

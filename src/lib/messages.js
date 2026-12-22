@@ -1,6 +1,8 @@
 // User-facing names and error messages.
 import { MAX_NAME } from '../../shared/timer-model.js';
 
+export const siteTitle = 'Online Timer | 웹 타이머';
+
 export const statusNames = { ready: '시작 전', running: '진행 중', paused: '일시정지', waiting: '시작 대기 중', finished: '종료됨' };
 
 export const modeNames = { duration: '타이머', deadline: '종료 시점 타이머', immediate: '스톱워치', scheduled: '예약 스톱워치' };

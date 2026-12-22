@@ -6,7 +6,7 @@ import { prepareShare } from '../features/timer/share.js';
 import { render } from '../features/timer/timer-view.js';
 import { message } from '../lib/messages.js';
 import { CACHE_KEY, cacheEntries, forgetTimer, read, SHARE_CACHE_KEY, writeCache } from '../lib/storage.js';
-import { authorizeLiveTimer, getLiveTimer, measureServerClock, resolveShareLink, watchLiveTimer } from '../services/live.js';
+import { authorizeLiveTimer, getLiveTimer, measureServerClock, openShareLink, watchLiveTimer } from '../services/live.js';
 import { showShortAddress } from './router.js';
 import { state } from './state.js';
 
@@ -28,18 +28,22 @@ export function readLegacyHash(hash) {
     return { id: localId, timer: normalizeLegacy(saved, now) };
 }
 
-export function watchRoute(current, route) {
-    Object.assign(current, route, { isLive: true, connection: 'connecting' });
-    useCachedTimer(current);
-    // The server's clock is measured right away, alongside the connection, so the digits can show
-    // as soon as the first state arrives instead of one more round trip later.
-    current.clockRequest = measureServerClock().then(clock => {
-        if (state.session === current && !current.connectedOnce) {
+// The server's clock is measured right away, alongside whatever else the route asks for, so the
+// digits can show as soon as the first state arrives instead of one more round trip later.
+function startClock(current) {
+    current.clockRequest ??= measureServerClock().then(clock => {
+        if (state.session === current && current.isLive && !current.connectedOnce) {
             current.clock = clock;
             render();
         }
         return clock;
     }, () => null);
+}
+
+export function watchRoute(current, route) {
+    Object.assign(current, route, { isLive: true, connection: 'connecting' });
+    useCachedTimer(current);
+    startClock(current);
     try {
         current.stop = watchLiveTimer(current.roomId, timer => {
             if (state.session === current) acceptSnapshot(current, timer);
@@ -54,10 +58,12 @@ export function watchRoute(current, route) {
 }
 
 export async function openShortLink(current, code) {
+    startClock(current);
     try {
         let target;
+        let timer;
         try {
-            target = await resolveShareLink(code);
+            ({ target, timer } = await openShareLink(code) ?? {});
             if (target && target.role !== 'snapshot') writeCache(SHARE_CACHE_KEY, code, { roomId: target.roomId, role: target.role });
             else if (target) writeCache(SHARE_CACHE_KEY, code, { role: 'snapshot', snapshot: target.snapshot });
             else writeCache(SHARE_CACHE_KEY, code, null);
@@ -70,12 +76,15 @@ export async function openShortLink(current, code) {
         if (!target) {
             current.connection = 'missing';
         } else if (target.role === 'snapshot') {
-            const timer = decodeSnapshot(target.snapshot, Date.now());
-            Object.assign(current, { timer, isLive: false, role: 'local', connection: timer ? undefined : 'missing' });
+            timer = decodeSnapshot(target.snapshot, Date.now());
+            // A snapshot runs on this device's own clock.
+            Object.assign(current, { timer, clock: undefined, isLive: false, role: 'local', connection: timer ? undefined : 'missing' });
             if (timer) current.snapshotShare = { snapshot: encodeSnapshot(timer), code };
         } else {
             const { roomId, role } = target;
             const access = role === 'view' ? savedAccess(roomId) : null;
+            // The answer already holds the timer: show it while the connection is being made.
+            if (timer) current.timer = timer;
             watchRoute(current, access ?? { roomId, role, key: role === 'view' ? undefined : code });
             if (role === 'view') {
                 current.viewShare = code;
@@ -136,7 +145,10 @@ function updateConnection(current, connected) {
     clearTimeout(current.retryTimer);
     if (connected) void refreshConnection(current);
     else {
-        current.connection = current.timer || current.connectedOnce || !navigator.onLine ? 'offline' : 'connecting';
+        // A timer that came with its short link is fresh, not a last known state: the first
+        // connection is still on its way.
+        const lastKnown = current.timer && current.fromCache;
+        current.connection = lastKnown || current.connectedOnce || !navigator.onLine ? 'offline' : 'connecting';
         current.connectionMessage = '';
         current.observedEnd = undefined;
         if (current.connection === 'connecting') {
